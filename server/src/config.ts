@@ -3,6 +3,8 @@ export const config = {
   port: Number(process.env.PORT ?? 8090),
   dataDir: process.env.DATA_DIR ?? "data",
   sarvamKey: (process.env.SARVAM_API_KEY ?? "").trim(),
+  /** registrations per minute per device (threat model: flooding); a real kiosk needs ~2 */
+  draftsPerMinute: Number(process.env.DRAFTS_PER_MINUTE ?? 30),
   hospital: {
     en: process.env.HOSPITAL_NAME ?? "District Hospital, Deoria",
     hi: process.env.HOSPITAL_NAME_HI ?? "जिला अस्पताल, देवरिया",
