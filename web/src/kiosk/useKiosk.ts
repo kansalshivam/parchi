@@ -2,13 +2,15 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { reduce, initialState, LISTENING_STEPS, type KioskEvent, type KioskState } from "../../../shared/kiosk-machine";
 import { say, P, type Lang } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
-import { BrowserListener, BrowserSpeaker, beep, watchLevel, browserSttSupported, type VoiceErrorCode } from "../voice/voice";
+import { BrowserListener, BrowserSpeaker, FakeListener, FakeSpeaker, testMode, beep, watchLevel, browserSttSupported as realSupported, type VoiceErrorCode } from "../voice/voice";
 import { api, useEvents } from "../lib/api";
 import { VILLAGES } from "../data/villages";
 
 // Effects around the pure kiosk machine: speak each prompt, then listen; send the draft; wait for the token.
 
 const ctx = { villages: VILLAGES, now: () => Date.now() };
+const TEST = testMode();
+const browserSttSupported = () => TEST || realSupported();
 
 function readbackLines(s: KioskState): string[] {
   const f = s.fields;
@@ -31,6 +33,10 @@ export interface KioskView {
   error: VoiceErrorCode | null;
   dispatch: (e: KioskEvent) => void;
   promptText: string;
+  /** Say the question again and listen again (speak button when idle). */
+  repeat: () => void;
+  /** Stop listening now and use what was heard (speak button while listening). */
+  finish: () => void;
 }
 
 export function useKiosk(): KioskView {
@@ -40,11 +46,13 @@ export function useKiosk(): KioskView {
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<VoiceErrorCode | null>(browserSttSupported() ? null : "STT_UNSUPPORTED");
-  const listener = useRef(new BrowserListener());
+  const listener = useRef<BrowserListener | FakeListener>(null as unknown as BrowserListener);
+  listener.current ??= TEST ? new FakeListener() : new BrowserListener(); // created once (a ref's initial value would run every render)
   const speaker = useRef<BrowserSpeaker | null>(null);
   const draftId = useRef<string | null>(null);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
+  const [nudge, setNudge] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -58,7 +66,7 @@ export function useKiosk(): KioskView {
 
   // live level meter while the kiosk is in use
   useEffect(() => {
-    if (state.step === "idle") return;
+    if (state.step === "idle" || TEST) return;
     let stop = () => {};
     watchLevel(setLevel).then((s) => (stop = s));
     return () => stop();
@@ -80,19 +88,20 @@ export function useKiosk(): KioskView {
   }, []);
 
   // the turn: whenever the step or prompt changes, speak and (maybe) listen
-  const turnKey = `${state.step}|${state.prompt.id}|${JSON.stringify(state.prompt.vars ?? {})}|${state.attempts}|${state.silences}|${state.fields.name}|${state.fields.age}|${state.fields.village}`;
+  const turnKey = `${nudge}|${state.lang}|${state.step}|${state.prompt.id}|${JSON.stringify(state.prompt.vars ?? {})}|${state.attempts}|${state.silences}|${state.fields.name}|${state.fields.age}|${state.fields.village}`;
   useEffect(() => {
     const s = stateRef.current;
     if (s.step === "idle") return;
     let cancelled = false;
-    speaker.current ??= new BrowserSpeaker();
+    speaker.current ??= TEST ? (new FakeSpeaker() as unknown as BrowserSpeaker) : new BrowserSpeaker();
     const sp = speaker.current;
     const lang: Lang = s.lang;
 
     (async () => {
       setSpeaking(true);
       let lines: string[];
-      if (s.step === "readback" && s.prompt.id === "isRight") lines = readbackLines(s);
+      if (s.step === "sending") lines = [];
+      else if (s.step === "readback" && s.prompt.id === "isRight") lines = readbackLines(s);
       else if (s.step === "department") lines = [say("department", lang, { dept: lang === "hi" ? departmentById(s.departmentId!).hi : departmentById(s.departmentId!).en })];
       else if (s.step === "emergency") lines = [say("emergency", lang), say("emergency", lang)];
       else lines = [say(s.prompt.id, lang, s.prompt.vars)];
@@ -108,8 +117,10 @@ export function useKiosk(): KioskView {
         return;
       }
       if (s.step === "emergency" || s.step === "help") { try { await sendDraft(s); } catch { /* the clerk is told on screen */ } }
-      if (["done", "declined", "emergency", "help"].includes(s.step)) {
-        setTimeout(() => { if (!cancelled && stateRef.current.step === s.step) dispatch({ type: "RESET" }); }, s.step === "emergency" ? 60_000 : 20_000);
+      if (["done", "declined", "emergency", "help", "waiting"].includes(s.step)) {
+        // the screen clears itself for the next patient (no data left on screen: DPIA)
+        const wait = s.step === "emergency" ? 60_000 : s.step === "waiting" ? 120_000 : 20_000;
+        setTimeout(() => { if (!cancelled && stateRef.current.step === s.step) dispatch({ type: "RESET" }); }, wait);
         return;
       }
 
@@ -134,5 +145,8 @@ export function useKiosk(): KioskView {
     dept: state.departmentId ? (state.lang === "hi" ? departmentById(state.departmentId).hi : departmentById(state.departmentId).en) : "",
   });
 
-  return { state, interim, level, speaking, listening, error, dispatch, promptText };
+  const repeat = useCallback(() => { listener.current.stop(); speaker.current?.cancel(); setInterim(""); setNudge((n) => n + 1); }, []);
+  const finish = useCallback(() => listener.current.finish(), []);
+
+  return { state, interim, level, speaking, listening, error, dispatch, promptText, repeat, finish };
 }

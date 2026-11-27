@@ -44,6 +44,7 @@ export type KioskEvent =
   | { type: "SENT" }
   | { type: "TOKEN"; token: number; room: string }
   | { type: "HELP" }
+  | { type: "LANG"; lang: Lang } // header toggle: switch language mid-conversation
   | { type: "RESET" };
 
 export interface MachineContext { villages: Village[]; now: () => number }
@@ -149,9 +150,15 @@ export function reduce(s: KioskState, e: KioskEvent, ctx: MachineContext): Kiosk
       return { ...s, step: "waiting", prompt: { id: "sent" } };
     case "TOKEN":
       return { ...s, step: "done", token: e.token, room: e.room, prompt: { id: "token", vars: { name: s.fields.name, token: e.token, room: e.room } } };
+    case "LANG":
+      return { ...s, lang: e.lang };
     case "TYPED": {
+      // Typing counts as consent (the form shows the consent line). Danger signs are checked here too.
       const fields = { ...s.fields, ...e.fields };
-      return next({ ...s, fields, confidence: { ...s.confidence, ...Object.fromEntries(Object.keys(e.fields).map((k) => [k, 1])) } }, ctx);
+      const base: KioskState = { ...s, fields, startedAt: s.startedAt ?? ctx.now(), confidence: { ...s.confidence, ...Object.fromEntries(Object.keys(e.fields).map((k) => [k, 1])) } };
+      const flag = redFlags(fields.complaint);
+      if (flag) return { ...base, step: "emergency", redFlag: flag, prompt: { id: "emergency" }, finishedAt: ctx.now() };
+      return next(base, ctx);
     }
     case "PROMPT_DONE":
       if (s.step === "department") return { ...s, step: "sending" };
@@ -238,8 +245,9 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
       const n = fold(normalize(text));
       let pick: Village | undefined;
       if (touched) pick = choices.find((v) => v.en === text);
-      else if (/^(1|ek|एक|pehla|पहला|first)\b/.test(n)) pick = choices[0];
-      else if (/^(2|do|दो|doosra|दूसरा|second)\b/.test(n)) pick = choices[1];
+      // (?=\s|$), not \b: JavaScript's \b does not see Devanagari letters as word characters
+      else if (/^(1|ek|एक|pehla|pahla|पहला|पहले|first)(?=\s|$)/.test(n)) pick = choices[0];
+      else if (/^(2|do|दो|doosra|dusra|दूसरा|दूसरे|second)(?=\s|$)/.test(n)) pick = choices[1];
       else pick = matchVillage(text, choices).decision === "accept" ? matchVillage(text, choices).best ?? undefined : undefined;
       if (touched && text === "other") return ask(s, { step: "followup", field: "village", villageChoices: [], fields: { ...s.fields, village: "" }, prompt: { id: "ask_village" } });
       if (pick) {

@@ -143,3 +143,18 @@ test("stats count today's registrations and emergencies", async () => {
   assert.ok(s.emergencies >= 1);
   assert.equal(s.byDepartment.length, 10);
 });
+
+test("demo seed: tokens, a called patient, pending and one emergency; runs once per day", async () => {
+  const { openDb } = await import("../src/db.js");
+  const { Registry } = await import("../src/service.js");
+  const { seedDemo } = await import("../src/seed.js");
+  const db = openDb(":memory:");
+  const reg = new Registry(db);
+  const n = seedDemo(db, reg);
+  assert.ok(n >= 12);
+  assert.equal(seedDemo(db, reg), 0);
+  const open = reg.openDrafts();
+  assert.equal(open[0].status, "emergency");
+  assert.ok(open.every((d) => d.demo));
+  assert.ok(reg.queue().some((q) => q.nowCalling));
+});

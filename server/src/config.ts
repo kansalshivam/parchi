@@ -1,6 +1,7 @@
 // Runtime configuration. Every value has a safe default so the app starts with no .env at all.
 export const config = {
-  port: Number(process.env.PORT ?? 8090),
+  // `npm run dev` passes --dev: the API stays on 8090 behind Vite's proxy even if PORT is set for Vite.
+  port: process.argv.includes("--dev") ? 8090 : Number(process.env.PORT ?? 8090),
   dataDir: process.env.DATA_DIR ?? "data",
   sarvamKey: (process.env.SARVAM_API_KEY ?? "").trim(),
   /** registrations per minute per device (threat model: flooding); a real kiosk needs ~2 */

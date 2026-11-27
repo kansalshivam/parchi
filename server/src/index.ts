@@ -8,6 +8,7 @@ import { openDb, type DB } from "./db.js";
 import { Registry } from "./service.js";
 import { EventHub } from "./events.js";
 import { apiRoutes } from "./routes.js";
+import { seedDemo } from "./seed.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Built web app: dist/web (works from server/src in dev via tsx and from server/dist/server/src in production).
@@ -15,7 +16,7 @@ const webDir = [path.resolve(here, "../../dist/web"), path.resolve(here, "../../
   fs.existsSync(path.join(p, "index.html")),
 );
 
-export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")), opts: { draftsPerMinute?: number } = {}) {
+export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")), opts: { draftsPerMinute?: number; seed?: boolean } = {}) {
   const app = express();
   app.locals.db = db;
   app.disable("x-powered-by");
@@ -31,6 +32,7 @@ export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")
   const registry = new Registry(db);
   const hub = new EventHub(db, () => ({ drafts: registry.openDrafts(), queue: registry.queue(), stats: registry.stats(), config: publicConfig() }));
   app.locals.registry = registry;
+  if (opts.seed) seedDemo(db, registry);
   app.locals.hub = hub;
   app.use("/api", apiRoutes(registry, hub, opts));
 
@@ -45,7 +47,7 @@ export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  createApp().listen(config.port, () => {
+  createApp(undefined, { seed: process.env.SEED_DEMO !== "0" }).listen(config.port, () => {
     console.log(`Parchi is running on http://localhost:${config.port}  (voice: ${publicConfig().stt})`);
   });
 }

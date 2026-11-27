@@ -70,6 +70,11 @@ export class BrowserListener implements Listener {
     try { rec.start(); } catch { this.done = true; h.onError("STT_FAILED"); }
   }
 
+  /** End the turn now and keep what was heard (the patient tapped "stop"). */
+  finish() {
+    try { this.rec?.stop(); } catch { /* not running */ }
+  }
+
   stop() {
     if (this.rec) {
       this.done = true;
@@ -175,3 +180,25 @@ export async function watchLevel(onLevel: (level: number) => void): Promise<() =
     stream.getTracks().forEach((t) => t.stop());
   };
 }
+
+// ---------------------------------------------------------------- test mode (?test=1): scripted voice for e2e (T031)
+/** Takes transcripts from window.__parchiHear(text) instead of the mic; never used unless the URL asks for it. */
+export class FakeListener implements Listener {
+  private h: ListenHandlers | null = null;
+  constructor() {
+    (window as any).__parchiHear = (text: string) => { const h = this.h; this.h = null; if (!h) return false; if (text) { h.onInterim?.(text); h.onFinal(text); } else h.onSilence(); return true; };
+    (window as any).__parchiListening = () => !!this.h;
+  }
+  start(_lang: Lang, h: ListenHandlers) { this.h = h; }
+  stop() { this.h = null; }
+  finish() { /* nothing buffered */ }
+}
+
+/** Silent speaker for test mode: records lines instead of speaking. */
+export class FakeSpeaker implements Speaker {
+  constructor() { (window as any).__parchiSaid = []; }
+  async speak(text: string) { (window as any).__parchiSaid.push(text); await new Promise((r) => setTimeout(r, 20)); }
+  cancel() {}
+}
+
+export const testMode = () => typeof location !== "undefined" && new URLSearchParams(location.search).has("test");

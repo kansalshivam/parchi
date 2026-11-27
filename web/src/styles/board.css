@@ -1,0 +1,35 @@
+/* Queue board on a 43–55" TV read from 3–8 m (DESIGN.md; research/23 §4.2). Dark by convention. */
+.board { --b1: 24px; --b2: 36px; --b3: 56px; --b4: 96px; --b5: 168px;
+  min-height: 100vh; background: var(--bg); color: var(--text); display: flex; flex-direction: column; padding: 28px 40px; gap: 24px; font-size: var(--b1); }
+.board-head { display: flex; align-items: center; gap: 24px; }
+.board-head h1 { font-family: var(--font-display); font-size: var(--b3); font-weight: 700; line-height: 1; }
+.board-head h1 span { display: block; font-family: var(--font-ui); font-size: var(--b1); font-weight: 500; color: var(--text-muted); margin-top: 6px; }
+.board-right { margin-left: auto; display: flex; align-items: center; gap: 20px; }
+.clock { font-family: var(--font-display); font-size: var(--b2); font-weight: 600; }
+.live { font-size: var(--b1); color: var(--text-muted); display: inline-flex; align-items: center; gap: 8px; }
+.live::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--signal); }
+.live.ok::before { background: var(--success); }
+.sound { border: 2px solid var(--sign-yellow); background: transparent; color: var(--text); border-radius: var(--r-m); padding: 8px 18px; font-size: var(--b1); font-weight: 700; display: grid; text-align: left; line-height: 1.2; }
+.sound span { font-weight: 500; color: var(--text-muted); }
+
+.tiles { list-style: none; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 20px; align-content: start; }
+.tile { background: var(--surface-raised); border: 2px solid var(--border-subtle); border-radius: var(--r-l); padding: 22px 28px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "dept room" "now next"; gap: 8px 24px; align-items: end; }
+.tile .dept { grid-area: dept; align-self: start; }
+.tile .dept b { display: block; font-family: var(--font-display); font-size: var(--b2); font-weight: 700; line-height: 1.1; }
+.tile .dept span { font-size: var(--b1); color: var(--text-muted); }
+.tile .room { grid-area: room; align-self: start; text-align: right; font-size: var(--b1); color: var(--text-muted); }
+.tile .room b { display: block; font-family: var(--font-display); font-size: var(--b3); color: var(--text); line-height: 1; }
+.tile .now { grid-area: now; }
+.tile .now span, .tile .next span { display: block; font-size: var(--b1); color: var(--text-muted); }
+.tile .now b { font-family: var(--font-display); font-size: var(--b5); font-weight: 800; line-height: 0.95; }
+.tile .next { grid-area: next; text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; align-items: baseline; max-width: 280px; }
+.tile .next span { width: 100%; }
+.tile .next b { font-family: var(--font-display); font-size: var(--b2); font-weight: 600; color: var(--text-muted); }
+.tile .next em { font-style: normal; font-size: var(--b2); color: var(--text-muted); }
+.tile.fresh { background: var(--sign-yellow); border-color: var(--sign-yellow); color: var(--sign-ink); animation: callIn var(--dur-slow) var(--ease-out); }
+.tile.fresh .dept span, .tile.fresh .room, .tile.fresh .room b, .tile.fresh .now span, .tile.fresh .next span, .tile.fresh .next b, .tile.fresh .next em { color: var(--sign-ink); }
+@keyframes callIn { from { transform: scale(1.03); } to { transform: scale(1); } }
+.board-empty { flex: 1; display: grid; place-content: center; text-align: center; font-family: var(--font-display); font-size: var(--b3); }
+.board-empty span { display: block; font-family: var(--font-ui); font-size: var(--b1); color: var(--text-muted); }
+.board-foot { font-size: var(--b1); color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 14px; }
+.board-foot span { display: block; }

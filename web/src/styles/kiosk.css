@@ -52,7 +52,7 @@
 .row .tick { width: 32px; height: 32px; color: var(--success); }
 .row.enter { animation: rowIn var(--dur-moderate) var(--ease-out); }
 @keyframes rowIn { from { background: var(--signal-subtle); } to { background: transparent; } }
-.stamp { position: absolute; right: 28px; bottom: 18px; width: 150px; height: 150px; border-radius: 50%; border: 4px double var(--stamp); color: var(--stamp); transform: rotate(-14deg); display: grid; place-items: center; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: var(--t1); line-height: 1.2; opacity: 0.85; animation: stampIn var(--dur-slow) var(--ease-out); }
+.stamp { position: absolute; right: 64px; bottom: 18px; width: 150px; height: 150px; border-radius: 50%; border: 4px double var(--stamp); color: var(--stamp); transform: rotate(-14deg); display: grid; place-items: center; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: var(--t1); line-height: 1.2; opacity: 0.85; animation: stampIn var(--dur-slow) var(--ease-out); }
 .stamp b { display: block; font-size: var(--t3); }
 @keyframes stampIn { from { transform: rotate(-14deg) scale(1.25); opacity: 0; } to { transform: rotate(-14deg) scale(1); opacity: 0.85; } }
 
@@ -75,7 +75,7 @@
 .full { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 40px 44px; text-align: center; }
 .full h2 { font-family: var(--font-display); font-size: var(--t5); font-weight: 700; line-height: 1.12; text-wrap: balance; }
 .full p { font-size: var(--t3); max-width: 30ch; }
-.full p.en { font-size: var(--t2); color: var(--text-muted); }
+.full p.en { font-size: var(--t2); color: var(--text-muted); max-width: 40ch; }
 .start { width: min(520px, 90vw); aspect-ratio: 1; border-radius: 50%; border: 0; background: var(--brand-green); color: var(--on-primary); display: grid; place-items: center; align-content: center; gap: 10px; box-shadow: 0 0 0 18px var(--brand-green-tint); }
 .start b { font-family: var(--font-display); font-size: calc(var(--t5) * 1.4); line-height: 1; }
 .start span { font-size: var(--t3); }
@@ -110,4 +110,21 @@
   .speak { min-height: 92px; padding: 0 22px; gap: 16px; } .speak .mic { width: 64px; height: 64px; } .level { display: none; }
   .fast button { min-height: 56px; padding: 4px 14px; } .fast svg { grid-row: auto; }
   .start { width: min(420px, 60vh); }
+}
+
+/* added with the screens (T023) */
+.band .pill { cursor: pointer; }
+.dock.idle { grid-template-columns: 1fr; }
+.btn.wide { width: 100%; min-height: 96px; font-size: var(--t3); }
+.sign.done { text-align: left; }
+.sign.done .token-big { margin-top: 4px; }
+.full .panel p { max-width: none; font-size: var(--t2); margin-top: 8px; }
+.full .panel p.en { font-size: var(--t1); color: var(--text-muted); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.emergency .btn { background: transparent; color: var(--on-primary); border-color: var(--on-primary); }
+.emergency .full p { max-width: 36ch; }
+.qr svg { width: 100%; height: 100%; }
+@media (orientation: landscape) and (max-height: 900px) {
+  .kiosk > .dock.idle { grid-column: 1 / -1; padding: 12px 32px 20px; }
+  .kiosk > .body > .sign.done { grid-row: 3 / span 2; margin-bottom: 20px; }
 }

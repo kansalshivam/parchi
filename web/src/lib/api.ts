@@ -38,8 +38,12 @@ export function useEvents(onEvent: (type: string, data: any) => void) {
   return online;
 }
 
+let configOnce: Promise<PublicConfig> | null = null;
 export function useConfig() {
   const [cfg, setCfg] = useState<PublicConfig | null>(null);
-  useEffect(() => { api<PublicConfig>("/config").then(setCfg).catch(() => setCfg(null)); }, []);
+  useEffect(() => {
+    configOnce ??= api<PublicConfig>("/config").catch((e) => { configOnce = null; throw e; });
+    configOnce.then(setCfg).catch(() => setCfg(null));
+  }, []);
   return cfg;
 }

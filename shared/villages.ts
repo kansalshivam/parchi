@@ -57,10 +57,18 @@ export function similarity(a: string, b: string): number {
   return 1 - levenshtein(x, y) / Math.max(x.length, y.length);
 }
 
+/** Like similarity, but a recogniser that cut the name short ("बरह…") still scores well on names that start the same. */
+function score(spoken: string, name: string): number {
+  const x = skeleton(spoken), y = skeleton(name);
+  const s = similarity(spoken, name);
+  if (x.length >= 2 && y.length > x.length && y.startsWith(x)) return Math.max(s, 0.6 + (0.3 * x.length) / y.length);
+  return s;
+}
+
 export function matchVillage(spoken: string, list: Village[]): VillageMatch {
   if (!spoken.trim() || !list.length) return { best: null, score: 0, alternatives: [], decision: "unknown" };
   const ranked = list
-    .map((v) => ({ v, s: Math.max(similarity(spoken, v.en), similarity(spoken, v.hi)) }))
+    .map((v) => ({ v, s: Math.max(score(spoken, v.en), score(spoken, v.hi)) }))
     .sort((a, b) => b.s - a.s);
   const [top, second] = ranked;
   const alternatives = ranked.slice(0, 2).map((r) => r.v);

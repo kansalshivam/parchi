@@ -125,3 +125,26 @@ test("parseCorrection", () => {
   assert.deepEqual(parseCorrection("उम्र 65 है"), { field: "age", patch: { age: 65 } });
   assert.equal(parseCorrection("haan sahi hai"), null);
 });
+
+test("typed form: a danger sign in the typed problem still goes to Emergency", () => {
+  const s = run([{ type: "TYPED", fields: { name: "Ram", age: 60, village: "Bhatni", complaint: "seene mein dard", gender: "M" } }]);
+  assert.equal(s.step, "emergency");
+  assert.equal(s.startedAt, 1000);
+});
+
+test("language toggle keeps the conversation where it is", () => {
+  let s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ")]);
+  s = run([{ type: "LANG", lang: "en" }], s);
+  assert.equal(s.step, "danger");
+  assert.equal(s.lang, "en");
+});
+
+test("village choice: a cut-off name offers the two that start the same; 'पहला' picks the first", () => {
+  let s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"),
+    heard("मेरा नाम कमला देवी है उम्र बासठ साल गांव बरह तीन दिन से पेट में दर्द"), heard("हाँ सही है")]);
+  assert.equal(s.step, "village");
+  assert.deepEqual(s.villageChoices?.map((v) => v.en), ["Barhaj", "Barhalganj"]);
+  s = run([heard("पहला")], s);
+  assert.equal(s.step, "department");
+  assert.equal(s.fields.village, "बरहज");
+});

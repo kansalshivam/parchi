@@ -1,0 +1,41 @@
+/* Superintendent dashboard (dial density 2). One series, brand green; text in text tokens (dataviz rules). */
+.dash { --t1: 14px; --t2: 16px; --t3: 20px; --t4: 26px; --t5: 40px; min-height: 100vh; background: var(--surface); font-size: var(--t2); }
+.dash .band { padding: 10px 24px; }
+.dash .band .seal { width: 44px; height: 44px; font-size: var(--t1); }
+.dash .band h1 { font-size: var(--t4); }
+.dash .pill { min-height: 36px; padding: 4px 14px; }
+.dash-body { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 18px; }
+.dash-title h2 { font-family: var(--font-display); font-size: var(--t4); font-weight: 700; }
+.dash-title p, .muted { color: var(--text-muted); font-size: var(--t2); }
+.foot { font-size: var(--t1); }
+.suggest { background: var(--signal-subtle); color: var(--text); border: 1px solid var(--signal); border-radius: var(--r-m); padding: 12px 16px; font-size: var(--t3); }
+.tiles4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.stat { background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-m); padding: 14px 16px; display: grid; gap: 2px; }
+.stat span { font-size: var(--t2); color: var(--text-muted); font-weight: 600; }
+.stat b { font-family: var(--font-display); font-size: var(--t5); font-weight: 700; line-height: 1.1; }
+.stat small { font-size: var(--t1); color: var(--text-muted); }
+.stat.warn b { color: var(--danger-text); }
+.chart-card { background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-m); padding: 16px 18px; display: grid; gap: 12px; }
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; }
+.chart-card h3 { font-size: var(--t3); font-weight: 700; }
+.linkbtn { border: 0; background: none; color: var(--primary-text); font-weight: 600; font-size: var(--t2); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
+.bars { display: grid; gap: 2px; }
+.bar-row { position: relative; display: grid; grid-template-columns: 220px 1fr 110px; gap: 14px; align-items: center; min-height: 44px; padding: 2px 6px; border-radius: var(--r-s); outline: none; }
+.bar-row.hover, .bar-row:focus-visible { background: var(--surface-hover); }
+.bl { font-size: var(--t2); font-weight: 600; line-height: 1.15; }
+.bl small, .bv small { display: block; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }
+.track { height: 18px; display: block; }
+.track i { display: block; height: 100%; min-width: 2px; background: var(--brand-green); border-radius: 0 4px 4px 0; transition: width var(--dur-slow) var(--ease-out); }
+.bv { font-family: var(--font-display); font-size: var(--t3); font-weight: 700; line-height: 1.1; }
+.tip { position: absolute; right: 120px; top: -6px; transform: translateY(-100%); background: var(--text); color: var(--bg); border-radius: var(--r-s); padding: 8px 12px; font-size: var(--t1); z-index: 2; pointer-events: none; box-shadow: var(--shadow-paper); }
+.tip b { display: block; font-size: var(--t2); }
+.dtable { width: 100%; border-collapse: collapse; font-size: var(--t2); }
+.dtable th, .dtable td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); }
+.dtable th.num, .dtable td.num { text-align: right; }
+.dtable th { color: var(--text-muted); font-weight: 600; }
+.langs { display: flex; gap: 28px; flex-wrap: wrap; }
+.lang-row { display: flex; align-items: baseline; gap: 10px; }
+.lang-row span { font-weight: 600; }
+.lang-row b { font-family: var(--font-display); font-size: var(--t4); }
+.lang-row small { color: var(--text-muted); font-size: var(--t1); }
+@media (max-width: 900px) { .tiles4 { grid-template-columns: 1fr 1fr; } .bar-row { grid-template-columns: 130px 1fr 80px; } }
