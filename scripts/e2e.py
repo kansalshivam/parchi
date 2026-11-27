@@ -1,0 +1,125 @@
+"""End-to-end check (T031): the built app in a real browser, voice replaced by scripted transcripts.
+
+Run after `npm run build`:  python scripts/e2e.py
+Needs Python Playwright (`pip install playwright && playwright install chromium`).
+It starts its own server on port 8095 with a throw-away database, so it never touches real data.
+"""
+import os, subprocess, sys, tempfile, time, urllib.request, json, shutil
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8095
+BASE = f"http://127.0.0.1:{PORT}"
+fails = []
+
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""))
+    if not ok:
+        fails.append(name)
+
+HEAR = """async (texts) => {
+  const wait = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await new Promise(r => setTimeout(r, 50)); } return false; };
+  for (const t of texts) {
+    const ok = await wait(() => window.__parchiListening && window.__parchiListening());
+    if (!ok) return 'not listening before: ' + t;
+    window.__parchiHear(t);
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return 'ok';
+}"""
+
+def api(path):
+    with urllib.request.urlopen(BASE + "/api" + path) as r:
+        return json.loads(r.read())
+
+def main():
+    from playwright.sync_api import sync_playwright
+    data = tempfile.mkdtemp(prefix="parchi-e2e-")
+    env = dict(os.environ, PORT=str(PORT), DATA_DIR=data, SEED_DEMO="0", SARVAM_API_KEY="")
+    server = subprocess.Popen(["node", "server/dist/server/src/index.js"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(BASE + "/api/health"); break
+            except Exception:
+                time.sleep(0.25)
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            kiosk = b.new_page(viewport={"width": 1080, "height": 1920})
+            clerk = b.new_page(viewport={"width": 1440, "height": 900})
+            board = b.new_page(viewport={"width": 1920, "height": 1080})
+            clerk.add_init_script("window.print = () => { window.__printed = (window.__printed || 0) + 1; };")
+            clerk.goto(BASE + "/clerk"); board.goto(BASE + "/queue")
+            kiosk.goto(BASE + "/kiosk?test=1")
+            kiosk.click(".start")
+
+            # 1. Happy path with a spoken correction and a village choice
+            r = kiosk.evaluate(HEAR, ["हिंदी", "हाँ", "नहीं", "मेरा नाम कमला देवी है उम्र बासठ साल गांव बरह तीन दिन से पेट में दर्द और उल्टी", "नाम कमला नहीं, कोमल"])
+            check("kiosk listens at every step", r == "ok", r)
+            h2 = kiosk.text_content(".sign h2") or ""
+            check("read-back after correction", "सही है" in h2, h2)
+            check("corrected name on the slip", "कोमल" in (kiosk.text_content(".slip") or ""))
+            r = kiosk.evaluate(HEAR, ["हाँ सही है"])
+            kiosk.wait_for_selector(".choice")
+            choices = kiosk.locator(".choice b").all_text_contents()
+            check("village choices offered", choices[:2] == ["बरहज", "बरहलगंज"], str(choices))
+            kiosk.evaluate(HEAR, ["पहला"])
+            kiosk.wait_for_function("document.querySelector('.sign h2')?.textContent.includes('क्लर्क')", timeout=8000)
+            drafts = api("/drafts")
+            mine = [d for d in drafts if d["fields"]["name"] == "कोमल"]
+            check("draft reached the server", len(mine) == 1 and mine[0]["fields"]["village"] == "बरहज" and mine[0]["departmentId"] == "medicine", json.dumps(mine)[:200])
+
+            # 2. Clerk sees it live and verifies with Enter
+            clerk.wait_for_selector(".item:has-text('कोमल')", timeout=8000)
+            clerk.click(".item:has-text('कोमल')")
+            clerk.wait_for_timeout(200)
+            focused = clerk.evaluate("document.activeElement?.id || document.activeElement?.tagName")
+            clerk.keyboard.press("Enter")
+            try:
+                clerk.wait_for_selector(".printed", timeout=8000)
+            except Exception:
+                print("DEBUG focused:", focused, "error shown:", clerk.locator(".err").all_text_contents())
+                raise
+            check("print called once", clerk.evaluate("window.__printed") == 1)
+            token = int(clerk.text_content(".printed .num"))
+            check("first token of the day is 1", token == 1, str(token))
+            kiosk.wait_for_selector(".token-big", timeout=8000)
+            check("kiosk shows the token", kiosk.text_content(".token-big").strip() == str(token))
+            said = kiosk.evaluate("window.__parchiSaid.slice(-1)[0]")
+            check("kiosk says the token and room", f"{token}" in said and "12" in said, said)
+
+            # 3. Board: call next → shows the token
+            clerk.click("summary:has-text('Doctor rooms')")
+            clerk.click(".room:has-text('General Medicine') button")
+            board.wait_for_selector(".tile.fresh", timeout=8000)
+            check("board highlights the called token", str(token) in board.text_content(".tile.fresh"))
+
+            # 4. Emergency by voice at the danger question
+            kiosk.click(".btn.primary")  # next patient
+            kiosk.click(".start")
+            kiosk.evaluate(HEAR, ["हिंदी", "हाँ", "मेरे पिताजी को सीने में बहुत दर्द है"])
+            kiosk.wait_for_selector(".kiosk.emergency", timeout=8000)
+            check("emergency screen", "इमरजेंसी" in kiosk.text_content(".emergency .big"))
+            clerk.wait_for_selector(".item.urgent", timeout=8000)
+            check("clerk sees the red alert", clerk.locator(".item.urgent").count() >= 1)
+            q = api("/queue")
+            check("emergency never on the board", all(d["nowCalling"] in (None, token) for d in q))
+
+            # 5. Typed path with a danger sign still goes to Emergency
+            kiosk.click(".emergency .btn")
+            kiosk.click(".fast button >> nth=0")
+            kiosk.fill("form label:has-text('नाम') input", "Ram Prasad")
+            kiosk.fill("form label:has-text('तकलीफ़') input", "chest pain since morning")
+            kiosk.click("form .btn.primary")
+            kiosk.wait_for_selector(".kiosk.emergency", timeout=8000)
+            check("typed danger sign goes to Emergency", True)
+            b.close()
+    finally:
+        server.terminate()
+        try: server.wait(5)
+        except Exception: server.kill()
+        shutil.rmtree(data, ignore_errors=True)
+    print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
+    sys.exit(1 if fails else 0)
+
+if __name__ == "__main__":
+    main()

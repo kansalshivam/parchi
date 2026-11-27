@@ -75,7 +75,7 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
 
   const dep = departmentById(dept);
   return (
-    <form className="editor" onSubmit={verify} onKeyDown={(e) => { if (e.key === "Escape") onDone(null); }} aria-labelledby="ed-h">
+    <form className="editor" onSubmit={verify} onKeyDown={(e) => { if (e.key === "Escape") onDone(null); if (e.key === "Enter" && (e.target as HTMLElement).tagName === "SELECT") { e.preventDefault(); verify(); } }} aria-labelledby="ed-h">
       {d.redFlag && (
         <div className="alert" role="alert">
           <I.Alert size={28} />
@@ -146,6 +146,9 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
   );
 }
 
+/** Keyboard first: after picking a registration, the cursor goes to its first (least sure) field, so Enter verifies. */
+const focusEditor = () => setTimeout(() => document.querySelector<HTMLElement>(".editor .crow input, .editor .crow select")?.focus(), 30);
+
 export default function Clerk() {
   const cfg = useConfig();
   const hospital = cfg?.hospital ?? { en: "District Hospital, Deoria", hi: "जिला अस्पताल, देवरिया" };
@@ -186,7 +189,7 @@ export default function Clerk() {
               const asks = ROWS.filter((r) => needsCheck(d, r.k)).length;
               return (
                 <li key={d.id}>
-                  <button type="button" className={`item${d.id === sel ? " sel" : ""}${d.redFlag ? " urgent" : ""}`} onClick={() => { setSel(d.id); setPrinted(null); }} aria-current={d.id === sel}>
+                  <button type="button" className={`item${d.id === sel ? " sel" : ""}${d.redFlag ? " urgent" : ""}`} onClick={() => { setSel(d.id); setPrinted(null); focusEditor(); }} aria-current={d.id === sel}>
                     <b>{d.redFlag && <I.Alert size={18} />}{d.fields.name || "Name not heard"}</b>
                     <span>{[d.fields.age !== null ? `${d.fields.age}y` : "", d.fields.village].filter(Boolean).join(" · ") || "—"}</span>
                     <small>{d.redFlag ? d.redFlag.label.en : asks ? `${asks} to check` : "all clear"} · {since(d.createdAt)}</small>
