@@ -46,7 +46,7 @@ Without Docker: Node 22.13+ (`node:sqlite`), then `npm ci`, `npm run build`, `np
    screen, spoken twice, and a red alert pinned on the clerk's screen. These rules are fixed word lists, not AI, and
    the server checks again everything the patient said.
 3. **Clerk:** unsure fields come first and are marked "Check" or "Ask the patient"; inline edit; department select;
-   Enter verifies and prints an A6 or 80 mm slip with token, room, QR (token reference only) and the Patient Welfare
+   ▶ replays the patient's own voice; Enter verifies and prints an A6 or 80 mm slip with token, room, QR (token reference only) and the Patient Welfare
    Officer line.
 4. **Tokens:** strictly in order per day (Asia/Kolkata), assigned only by the server inside one database
    transaction. 100 parallel verifies give 100 different, gap-free tokens (tested). Reprints give the same token.
@@ -54,7 +54,9 @@ Without Docker: Node 22.13+ (`node:sqlite`), then `npm ci`, `npm run build`, `np
    Emergency patients never appear on it.
 6. **Dashboard:** registrations, median time at the kiosk, emergencies, the share where the clerk had to ask,
    registrations by department, languages, and a suggestion when one department's queue is far above the rest.
-7. **Other ways in:** "Type instead" form (still checked for danger signs), the clerk help button, and an
+7. **Other ways in:** "Type instead" form with on-screen keys (a floor kiosk has no keyboard: number pad for age and
+   mobile, letters for name and problem, village suggestions as you type; still checked for danger signs), a touch
+   number pad when the kiosk asks the age, the clerk help button, and an
    "ABHA app? Scan QR" panel that points smartphone users to the hospital's existing Scan & Share route.
 
 ## Voice: what it uses, and what happens if it costs money or stops
@@ -93,14 +95,17 @@ stuck kiosk from using up the credit.
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
 tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 3,450 lines of app code and 630 lines of
-tests, written for this hackathon. `npm test` runs 178 tests (parser, danger signs, routing, villages, the kiosk
+tests, written for this hackathon. `npm test` runs 180 tests (parser, danger signs, routing, villages, the kiosk
 conversation, the API, token order under load, the Sarvam proxy with a stub). `npm run e2e` (after `npm run build`,
-needs Python Playwright) drives the built app in a real browser with scripted speech: 14 checks from kiosk to clerk
+needs Python Playwright) drives the built app in a real browser with scripted speech: 17 checks from kiosk to clerk
 to queue board, plus both Emergency paths.
 
 ## Privacy and safety
 
-- No audio is stored. Only the text the patient confirmed, plus the transcript lines, so the clerk can check.
+- **Audio is never written to disk.** Each spoken answer is kept in the kiosk tab's memory, then in the server's
+  memory only, so the clerk can press ▶ and hear what the patient said. It is deleted when the clerk prints or rejects,
+  after 30 minutes, or when the server restarts (at most 8 clips of 1 MB per patient). The database keeps only the
+  text the patient confirmed and the transcript lines.
 - Never asks for Aadhaar, OTP or a phone. Phone number is optional.
 - Department suggestions are routing from a hospital-editable table, never a diagnosis.
 - The kiosk clears itself after each patient (20 s after the token, 2 min if waiting).
@@ -109,7 +114,7 @@ to queue board, plus both Emergency paths.
 
 ABHA number / OTP lookup and creation, a camera, more Indian languages (Sarvam supports them; the prompts and
 parser are Hindi and English today), the full LGD village list (a 16-village demo list for one district is bundled),
-an on-screen number keypad for the phone (phone is optional; it is read back digit by digit and can be corrected by voice or typed), integration with the hospital's own system (the record is already shaped like a Scan & Share registration).
+integration with the hospital's own system (the record is already shaped like a Scan & Share registration).
 
 ## Screens
 

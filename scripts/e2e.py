@@ -68,8 +68,17 @@ def main():
             mine = [d for d in drafts if d["fields"]["name"] == "कोमल"]
             check("draft reached the server", len(mine) == 1 and mine[0]["fields"]["village"] == "बरहज" and mine[0]["departmentId"] == "medicine", json.dumps(mine)[:200])
 
-            # 2. Clerk sees it live and verifies with Enter
+            # 2. Clerk sees it live, can replay the patient's voice, and verifies with Enter
+            did = mine[0]["id"] if mine else ""
+            for _ in range(40):
+                if api(f"/drafts/{did}")["audioClips"] >= 5: break
+                time.sleep(0.1)
+            clips = api(f"/drafts/{did}")["audioClips"]
+            check("answers' audio reached the clerk (memory store)", clips >= 5, str(clips))
             clerk.wait_for_selector(".item:has-text('कोमल')", timeout=8000)
+            clerk.click(".item:has-text('कोमल')")
+            clerk.click("summary:has-text('What the patient said')")
+            check("clerk has a replay button", clerk.locator("button.replay").count() == 1)
             clerk.click(".item:has-text('कोमल')")
             clerk.wait_for_timeout(200)
             focused = clerk.evaluate("document.activeElement?.id || document.activeElement?.tagName")
@@ -81,6 +90,11 @@ def main():
                 raise
             check("print called once", clerk.evaluate("window.__printed") == 1)
             token = int(clerk.text_content(".printed .num"))
+            try:
+                urllib.request.urlopen(f"{BASE}/api/drafts/{did}/audio/0"); gone = False
+            except Exception:
+                gone = True
+            check("audio deleted once the slip is printed", gone)
             check("first token of the day is 1", token == 1, str(token))
             kiosk.wait_for_selector(".token-big", timeout=8000)
             check("kiosk shows the token", kiosk.text_content(".token-big").strip() == str(token))

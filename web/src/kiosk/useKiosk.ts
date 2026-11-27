@@ -4,6 +4,7 @@ import { say, P, type Lang } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
 import { BrowserListener, BrowserSpeaker, FakeListener, FakeSpeaker, SarvamListener, SarvamSpeaker, testMode, beep, watchLevel, browserSttSupported as realSupported, type VoiceErrorCode } from "../voice/voice";
 import { api, useEvents, useConfig } from "../lib/api";
+import { startClip, silentWav, uploadClips, MAX_CLIPS } from "../voice/clips";
 import { VILLAGES } from "../data/villages";
 
 // Effects around the pure kiosk machine: speak each prompt, then listen; send the draft; wait for the token.
@@ -66,11 +67,20 @@ export function useKiosk(): KioskView {
   const draftId = useRef<string | null>(null);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
+  const clips = useRef<Blob[]>([]); // this patient's spoken answers, memory only (PRD C2)
+  const clipStop = useRef<(() => Promise<Blob | null>) | null>(null);
+  const endClip = (keep: boolean) => {
+    const stop = clipStop.current;
+    clipStop.current = null;
+    if (TEST) { if (keep) clips.current = [...clips.current, silentWav()].slice(-MAX_CLIPS); return; }
+    stop?.().then((b) => { if (keep && b) clips.current = [...clips.current, b].slice(-MAX_CLIPS); });
+  };
   const [nudge, setNudge] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   const dispatch = useCallback((e: KioskEvent) => {
+    if (e.type === "START" || e.type === "RESET") { clips.current = []; }
     if (e.type === "START") { clientId.current = crypto.randomUUID(); draftId.current = null; beepAnnounced.current = false; setError(browserSttSupported() ? null : "STT_UNSUPPORTED"); }
     listener.current.stop();
     speaker.current?.cancel();
@@ -100,6 +110,9 @@ export function useKiosk(): KioskView {
     };
     const d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
     draftId.current = d.id;
+    const mine = clips.current;
+    clips.current = [];
+    void uploadClips(d.id, mine); // the clerk can replay the answers; the text is enough if this fails
     return d;
   }, []);
 
@@ -153,12 +166,14 @@ export function useKiosk(): KioskView {
         await new Promise((r) => setTimeout(r, 250));
         if (cancelled) return;
         setListening(true);
+        if (!TEST) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
         const L = sarvamRef.current ? (sarvamL.current ??= new SarvamListener()) : listener.current;
         L.start(lang, {
           onInterim: setInterim,
-          onFinal: (t) => { setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
-          onSilence: () => { setListening(false); setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000); },
+          onFinal: (t) => { endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
+          onSilence: () => { endClip(false); setListening(false); setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000); },
           onError: (code) => {
+            endClip(false);
             setListening(false);
             if (L !== listener.current && code === "STT_FAILED") {
               // Sarvam failed: switch to browser speech and ask the same question again
@@ -169,7 +184,7 @@ export function useKiosk(): KioskView {
         });
       }
     })();
-    return () => { cancelled = true; listener.current.stop(); sarvamL.current?.stop(); setListening(false); };
+    return () => { cancelled = true; listener.current.stop(); sarvamL.current?.stop(); if (clipStop.current) endClip(false); setListening(false); };
   }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const promptText = state.step === "idle" ? "" : say(state.prompt.id in P ? state.prompt.id : "welcome", state.lang, {

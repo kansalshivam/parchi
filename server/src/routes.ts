@@ -5,6 +5,8 @@ import { AppError } from "./errors.js";
 import { config } from "./config.js";
 import { kolkataDay } from "./db.js";
 import { sarvamStt, sarvamTts, TtsCache, DailyCap } from "./sarvam.js";
+import { AudioStore, AUDIO_LIMITS } from "./audio.js";
+import type { Draft } from "./service.js";
 import { VILLAGES } from "../../shared/village-list.js";
 
 /** Small fixed-window rate limiter per client IP (threat model: DoS / credit burn). */
@@ -20,10 +22,13 @@ function rateLimit(perMinute: number) {
   };
 }
 
-export interface RouteOptions { draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
+export interface RouteOptions { audio?: AudioStore; draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
 
 export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {}) {
   const r = Router();
+  const audio = opts.audio ?? new AudioStore();
+  /** Drafts carry how many audio clips the clerk can replay (the audio itself stays in RAM). */
+  const withAudio = (d: Draft) => ({ ...d, audioClips: audio.count(d.id) });
   const broadcastQueue = () => {
     hub.emit("queue.updated", reg.queue());
     hub.emit("stats.updated", reg.stats());
@@ -31,7 +36,7 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
 
   r.get("/events", hub.handler);
 
-  r.get("/drafts", (_req, res) => res.json(reg.openDrafts()));
+  r.get("/drafts", (_req, res) => res.json(reg.openDrafts().map(withAudio)));
 
   r.post("/drafts", rateLimit(opts.draftsPerMinute ?? config.draftsPerMinute), (req, res) => {
     const { draft, created } = reg.createDraft(req.body);
@@ -42,16 +47,40 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     res.status(created ? 201 : 200).json(draft);
   });
 
-  r.get("/drafts/:id", (req, res) => res.json(reg.get(req.params.id)));
+  r.get("/drafts/:id", (req, res) => res.json(withAudio(reg.get(req.params.id))));
+
+  // The patient's spoken answers, for the clerk's replay (PRD C2). RAM only, see audio.ts.
+  r.post("/drafts/:id/audio", rateLimit(120), express.raw({ type: ["audio/*", "application/octet-stream"], limit: AUDIO_LIMITS.bytesPerClip }), (req, res, next) => {
+    try {
+      const d = reg.get(String(req.params.id));
+      if (d.status !== "pending" && d.status !== "emergency") throw new AppError("CONFLICT", "This registration is already closed.");
+      const data = req.body as Buffer;
+      if (!Buffer.isBuffer(data) || data.length < 44) throw new AppError("VALIDATION", "Send the audio clip as the request body.");
+      const mime = String(req.headers["content-type"] ?? "audio/webm").split(";")[0];
+      const index = audio.add(d.id, { data, mime });
+      if (index === null) throw new AppError("RATE_LIMITED", "Audio limit reached for this registration; the text is still there.");
+      hub.emit("draft.updated", withAudio(d));
+      res.status(201).json({ index });
+    } catch (e) { next(e); }
+  });
+
+  r.get("/drafts/:id/audio/:n", (req, res, next) => {
+    const clip = audio.get(req.params.id, Number(req.params.n));
+    if (!clip) return next(new AppError("NOT_FOUND", "No audio (it is deleted after printing or 30 minutes)."));
+    res.setHeader("Content-Type", clip.mime);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(clip.data);
+  });
 
   r.patch("/drafts/:id", (req, res) => {
     const d = reg.update(req.params.id, req.body ?? {});
-    hub.emit("draft.updated", d);
-    res.json(d);
+    hub.emit("draft.updated", withAudio(d));
+    res.json(withAudio(d));
   });
 
   r.post("/drafts/:id/verify", (req, res) => {
     const { encounter, created } = reg.verify(req.params.id);
+    audio.delete(req.params.id); // printed: the audio is no longer needed
     if (created) {
       hub.emit("token.assigned", { draftId: encounter.draftId, token: encounter.token, room: encounter.room, department: encounter.department, name: encounter.patient.patient.name });
       hub.emit("draft.updated", reg.get(req.params.id));
@@ -62,6 +91,7 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
 
   r.post("/drafts/:id/reject", (req, res) => {
     const d = reg.reject(req.params.id, String(req.body?.reason ?? ""));
+    audio.delete(req.params.id);
     hub.emit("draft.rejected", d);
     res.json(d);
   });

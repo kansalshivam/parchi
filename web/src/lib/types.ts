@@ -21,6 +21,8 @@ export interface Draft {
   demo: boolean;
   token: number | null;
   room: string | null;
+  /** spoken answers the clerk can replay (audio held in server memory only) */
+  audioClips: number;
 }
 
 export interface Encounter {

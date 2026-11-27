@@ -117,10 +117,12 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
         </div>
       </div>
 
-      {d.transcript.length > 0 && (
+      {(d.transcript.length > 0 || d.audioClips > 0) && (
         <details className="heard-log">
-          <summary>What the kiosk heard ({d.transcript.length} {d.transcript.length === 1 ? "line" : "lines"}, text only, no audio kept)</summary>
+          <summary>What the patient said ({d.transcript.length} {d.transcript.length === 1 ? "line" : "lines"}{d.audioClips ? `, ${d.audioClips} audio ${d.audioClips === 1 ? "clip" : "clips"}` : ""})</summary>
+          {d.audioClips > 0 && <Replay id={d.id} n={d.audioClips} />}
           <ol>{d.transcript.map((l, i) => <li key={i}>{l}</li>)}</ol>
+          <p className="muted-note">Audio is kept in server memory only and deleted when you print or reject, or after 30 minutes.</p>
         </details>
       )}
 
@@ -143,6 +145,29 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
         )}
       </div>
     </form>
+  );
+}
+
+/** Plays the patient's answers one after another (PRD C2). */
+function Replay({ id, n }: { id: string; n: number }) {
+  const [playing, setPlaying] = useState<number | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { audio.current?.pause(); }, []);
+  const play = async () => {
+    if (playing !== null) { audio.current?.pause(); setPlaying(null); return; }
+    for (let i = 0; i < n; i++) {
+      setPlaying(i);
+      const a = new Audio(`/api/drafts/${id}/audio/${i}`);
+      audio.current = a;
+      const ok = await new Promise<boolean>((res) => { a.onended = () => res(true); a.onerror = () => res(false); a.onpause = () => res(false); a.play().catch(() => res(false)); });
+      if (!ok || audio.current !== a) break;
+    }
+    setPlaying(null);
+  };
+  return (
+    <button type="button" className="cbtn replay" onClick={play} aria-pressed={playing !== null}>
+      {playing === null ? `▶ Play the patient's voice (${n})` : `■ Stop (answer ${playing + 1} of ${n})`}
+    </button>
   );
 }
 

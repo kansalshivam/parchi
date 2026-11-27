@@ -95,3 +95,5 @@
 }
 .rooms summary { cursor: pointer; font-size: var(--t2); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .rooms[open] summary { margin-bottom: 4px; }
+.heard-log .replay { margin-top: 8px; }
+.muted-note { font-size: var(--t1); color: var(--text-muted); margin-top: 6px; }

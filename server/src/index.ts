@@ -9,6 +9,7 @@ import { Registry } from "./service.js";
 import { EventHub } from "./events.js";
 import { apiRoutes, type RouteOptions } from "./routes.js";
 import { seedDemo } from "./seed.js";
+import { AudioStore } from "./audio.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Built web app: dist/web (works from server/src in dev via tsx and from server/dist/server/src in production).
@@ -30,11 +31,13 @@ export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")
   });
 
   const registry = new Registry(db);
-  const hub = new EventHub(db, () => ({ drafts: registry.openDrafts(), queue: registry.queue(), stats: registry.stats(), config: publicConfig() }));
+  const audio = opts.audio ?? new AudioStore();
+  const hub = new EventHub(db, () => ({ drafts: registry.openDrafts().map((d) => ({ ...d, audioClips: audio.count(d.id) })), queue: registry.queue(), stats: registry.stats(), config: publicConfig() }));
   app.locals.registry = registry;
   if (opts.seed) seedDemo(db, registry);
   app.locals.hub = hub;
-  app.use("/api", apiRoutes(registry, hub, opts));
+  app.locals.audio = audio;
+  app.use("/api", apiRoutes(registry, hub, { ...opts, audio }));
 
   if (webDir) {
     app.use(express.static(webDir, { index: false, maxAge: "1h" }));
