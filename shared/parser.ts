@@ -52,8 +52,8 @@ const SYMPTOM = new Set<string>([
     "headache", "fever", "cough", "problem", "chakkar", "चक्कर", "kam", "कम"].map(fold),
 ]);
 const FILLER_TAIL = W("hai", "है", "hain", "हैं", "ho", "हो", "rahi", "रही", "raha", "रहा", "rahe", "रहे", "gaya", "गया", "gayi", "गई", "hua", "हुआ", "hui", "हुई", "ji", "जी", "please");
-const FEMALE = W("devi", "देवी", "kumari", "कुमारी", "bai", "बाई", "begum", "बेगम", "ben", "बेन", "bano", "बानो", "khatoon", "खातून", "mahila", "महिला", "female", "aurat", "औरत", "ladki", "लड़की");
-const MALE = W("singh", "सिंह", "kumar", "कुमार", "lal", "लाल", "prasad", "प्रसाद", "nath", "नाथ", "purush", "पुरुष", "male", "aadmi", "आदमी", "ladka", "लड़का", "khan", "खान", "yadav", "यादव");
+const FEMALE = W("devi", "देवी", "kumari", "कुमारी", "bai", "बाई", "begum", "बेगम", "ben", "बेन", "bano", "बानो", "khatoon", "खातून", "mahila", "महिला", "female", "aurat", "औरत", "ladki", "लड़की", "woman", "lady", "stri", "स्त्री");
+const MALE = W("singh", "सिंह", "kumar", "कुमार", "lal", "लाल", "prasad", "प्रसाद", "nath", "नाथ", "purush", "पुरुष", "male", "aadmi", "आदमी", "ladka", "लड़का", "khan", "खान", "yadav", "यादव", "man", "gents", "mard", "मर्द");
 const FAMILY_F = ["meri maa", "मेरी मां", "मेरी माँ", "meri mummy", "मेरी मम्मी", "meri patni", "मेरी पत्नी", "meri wife", "meri beti", "मेरी बेटी", "meri dadi", "मेरी दादी", "meri nani", "मेरी नानी", "my mother", "my wife", "my daughter"];
 const FAMILY_M = ["mere papa", "मेरे पापा", "mere pita", "मेरे पिता", "pitaji", "पिताजी", "mere pati", "मेरे पति", "mera beta", "मेरा बेटा", "mere dada", "मेरे दादा", "mere nana", "मेरे नाना", "my father", "my husband", "my son"];
 
