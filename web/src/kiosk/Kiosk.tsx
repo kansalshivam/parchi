@@ -8,6 +8,7 @@ import { Band, ModeBadge } from "../ui/Band";
 import { t } from "./lang";
 import { Slip } from "./Slip";
 import { TypeForm, AbhaPanel } from "./Panels";
+import { NumberEntry } from "./Keypad";
 import * as I from "../ui/icons";
 import "../styles/kiosk.css";
 
@@ -267,6 +268,7 @@ export default function Kiosk() {
           <section className="body">
             <Sign v={v} calm={calm}>
               {(s.step === "department" || s.step === "sending" || s.step === "waiting") && <p className="hint">{t(L, "यह सिर्फ़ सुझाव है, क्लर्क जी पक्का करेंगे।", "This is only a suggestion; the clerk will confirm.")}</p>}
+              {s.step === "followup" && s.field === "age" && <NumberEntry key={s.attempts} lang={L} max={110} onDone={(n) => v.dispatch({ type: "CHOOSE", value: n })} />}
               {s.step === "waiting" && <p className="hint">{t(L, "थोड़ा रुकिए, नंबर यहीं बोला जाएगा।", "Please wait, your number will be spoken here.")}</p>}
             </Sign>
             <Slip s={s} />

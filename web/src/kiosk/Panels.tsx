@@ -4,18 +4,40 @@ import { say, type Lang } from "../../../shared/prompts";
 import type { Fields } from "../../../shared/parser";
 import type { KioskState } from "../../../shared/kiosk-machine";
 import { VILLAGES } from "../data/villages";
+import { matchVillage } from "../../../shared/villages";
+import { Keys } from "./Keypad";
 import { t } from "./lang";
 import * as I from "../ui/icons";
 
 // ---------------------------------------------------------------- panels: type instead, ABHA Scan & Share
+type Key = "name" | "age" | "village" | "complaint" | "phone";
+
+/** Villages that start like what was typed (either script), best first: a touch list instead of spelling it out. */
+function villageHints(typed: string, L: Lang) {
+  const q = typed.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return VILLAGES.filter((v) => v.en.toLowerCase().startsWith(q) || v.hi.startsWith(typed.trim()) || matchVillage(typed, [v]).score >= 0.75)
+    .slice(0, 4).map((v) => ({ v, label: L === "hi" ? v.hi : v.en }));
+}
+
 export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Partial<Fields>) => void; onClose: () => void }) {
   const L = s.lang;
   const [f, setF] = useState({
     name: s.fields.name, age: s.fields.age === null ? "" : String(s.fields.age), gender: s.fields.gender, village: s.fields.village,
     complaint: s.fields.complaint, phone: s.fields.phone,
   });
+  const [focus, setFocus] = useState<Key>("name");
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const numeric = focus === "age" || focus === "phone";
+  const maxLen: Record<Key, number> = { name: 80, age: 3, village: 80, complaint: 300, phone: 10 };
+  const type = (k: string) => setF((x) => {
+    const cur = x[focus];
+    const ch = /[a-z]/.test(k) && (cur === "" || cur.endsWith(" ")) ? k.toUpperCase() : k; // "Ramesh Kumar"
+    return { ...x, [focus]: (cur + ch).slice(0, maxLen[focus]) };
+  });
+  const back = () => setF((x) => ({ ...x, [focus]: x[focus].slice(0, -1) }));
+  const hints = focus === "village" ? villageHints(f.village, L) : [];
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const age = f.age.trim() === "" ? null : Number(f.age);
@@ -28,15 +50,21 @@ export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Pa
     if (v) out.district = v.district;
     onDone(out);
   };
+  // inputMode "none": the on-screen keys below replace the device keyboard; a real keyboard still works
+  const field = (k: Key, label: string, extra: { className?: string } = {}) => (
+    <label className={focus === k ? "focused" : undefined}>{label}
+      <input value={f[k]} onChange={set(k)} onFocus={() => setFocus(k)} onPointerDown={() => setFocus(k)} inputMode="none" autoComplete="off" {...extra} />
+    </label>
+  );
   return (
-    <section className="full">
-      <form className="panel" onSubmit={submit} aria-labelledby="type-h">
+    <section className="full typing">
+      <form className="panel type-panel" onSubmit={submit} aria-labelledby="type-h">
         <h2 id="type-h">{t(L, "लिखकर भरें", "Type your details")}</h2>
         <p className="en">{say("consent", L).replace(" ठीक है?", "").replace(" Is that okay?", "")}</p>
         <div className="form">
-          <label>{t(L, "नाम", "Name")}<input value={f.name} onChange={set("name")} autoComplete="off" required /></label>
+          {field("name", t(L, "नाम", "Name"))}
           <div className="pair">
-            <label>{t(L, "उम्र (साल)", "Age (years)")}<input value={f.age} onChange={set("age")} inputMode="numeric" className="num" /></label>
+            {field("age", t(L, "उम्र (साल)", "Age (years)"), { className: "num" })}
             <label>{t(L, "महिला / पुरुष", "Woman / man")}
               <select value={f.gender} onChange={set("gender")}>
                 <option value="">{t(L, "चुनिए", "Choose")}</option>
@@ -45,10 +73,14 @@ export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Pa
               </select>
             </label>
           </div>
-          <label>{t(L, "गाँव", "Village")}<input value={f.village} onChange={set("village")} list="villages" autoComplete="off" /></label>
-          <datalist id="villages">{VILLAGES.map((v) => <option key={v.en} value={L === "hi" ? v.hi : v.en} />)}</datalist>
-          <label>{t(L, "तकलीफ़", "Problem")}<input value={f.complaint} onChange={set("complaint")} autoComplete="off" /></label>
-          <label>{t(L, "मोबाइल (ज़रूरी नहीं)", "Mobile (optional)")}<input value={f.phone} onChange={set("phone")} inputMode="numeric" className="num" autoComplete="off" /></label>
+          {field("village", t(L, "गाँव", "Village"))}
+          {hints.length > 0 && (
+            <div className="hints" role="group" aria-label={t(L, "मिलते गाँव", "Matching villages")}>
+              {hints.map((h) => <button key={h.v.en} type="button" className="hint-chip" onClick={() => { setF((x) => ({ ...x, village: h.label })); setFocus("complaint"); }}>{h.label}</button>)}
+            </div>
+          )}
+          {field("complaint", t(L, "तकलीफ़", "Problem"))}
+          {field("phone", t(L, "मोबाइल (ज़रूरी नहीं)", "Mobile (optional)"), { className: "num" })}
         </div>
         {err && <p className="heard" role="alert"><I.Alert size={22} />{err}</p>}
         <div className="actions">
@@ -56,6 +88,10 @@ export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Pa
           <button type="button" className="btn" onClick={onClose}>{t(L, "वापस, बोलकर भरूँगा", "Back to speaking")}</button>
         </div>
       </form>
+      <div className="panel keys-panel" aria-label={t(L, "स्क्रीन के बटन", "On-screen keys")}>
+        <p className="en">{numeric ? t(L, "नंबर छुइए", "Touch the numbers") : t(L, "अंग्रेज़ी अक्षर छुइए (हिंदी में बोलकर भरें)", "Touch the letters (for Hindi, speak instead)")}</p>
+        <Keys mode={numeric ? "digits" : "letters"} lang={L} onKey={type} onBack={back} onSpace={() => type(" ")} />
+      </div>
     </section>
   );
 }
