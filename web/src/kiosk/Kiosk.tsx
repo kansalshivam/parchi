@@ -10,6 +10,7 @@ import { t } from "./lang";
 import { Slip } from "./Slip";
 import { TypeForm, AbhaPanel } from "./Panels";
 import { NumberEntry } from "./Keypad";
+import { EXTRA_LANGUAGES } from "../../../shared/languages";
 import * as I from "../ui/icons";
 import "../styles/kiosk.css";
 
@@ -129,6 +130,12 @@ function Sign({ v, calm, children }: { v: KioskView; calm?: boolean; children?: 
       {err && <p className="heard" role="alert"><I.Alert size={22} />{t(L, err.hi, err.en)}</p>}
       {v.interim && !err && <p className="heard">{t(L, "सुना:", "Heard:")} <q>{v.interim}</q></p>}
       {children}
+      {s.step === "language" && v.extraLanguagesOn && (
+        <div className="morelangs" role="group" aria-label="More languages">
+          <span className="e" lang="en">More languages (Sarvam) · अन्य भाषाएँ</span>
+          {EXTRA_LANGUAGES.map((x) => <button key={x.code} type="button" className="lang-chip" lang={x.code.slice(0, 2)} onClick={() => v.chooseExtra(x.code)}>{x.native}<small lang="en">{x.en}</small></button>)}
+        </div>
+      )}
       {choices.length > 0 && (
         <div className="choices">
           {choices.map((c) => (

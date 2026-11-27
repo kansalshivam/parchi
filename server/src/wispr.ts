@@ -7,7 +7,8 @@ import { AppError } from "./errors.js";
 //   → { id, text, detected_language, total_time, generated_tokens };  errors { detail }
 // Not confirmed in the docs: Hindi ("hi") in the supported list; the docs promise 100+ languages and autodetect.
 
-const URL_TRANSCRIBE = "https://platform-api.wisprflow.ai/api/v1/dash/api";
+// WISPR_BASE_URL only for tests (a local stand-in) or a proxy; the default is Wispr itself.
+const URL_TRANSCRIBE = `${(process.env.WISPR_BASE_URL ?? "https://platform-api.wisprflow.ai").replace(/\/$/, "")}/api/v1/dash/api`;
 
 export async function wisprStt(o: { key: string; fetchImpl?: typeof fetch }, wav: Buffer, lang: string, dictionary: string[]) {
   if (wav.length > 25_000_000) throw new AppError("VALIDATION", "Audio is too long for Wispr (25 MB).");

@@ -4,7 +4,7 @@ import { EventHub } from "./events.js";
 import { AppError } from "./errors.js";
 import { config } from "./config.js";
 import { kolkataDay } from "./db.js";
-import { sarvamStt, sarvamTts, TtsCache, DailyCap } from "./sarvam.js";
+import { sarvamStt, sarvamTts, sarvamTranslate, sarvamCode, TtsCache, DailyCap } from "./sarvam.js";
 import { AudioStore, AUDIO_LIMITS } from "./audio.js";
 import { wisprStt, isPcm16Wav16k } from "./wispr.js";
 import type { Draft } from "./service.js";
@@ -124,7 +124,8 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
       const audio = req.body as Buffer;
       if (!Buffer.isBuffer(audio) || audio.length < 200) throw new AppError("VALIDATION", "Send the recorded audio as the request body.");
       const lang = String(req.query.lang ?? "");
-      res.json(await sarvamStt(sarvam, audio, String(req.headers["content-type"] ?? "audio/webm").split(";")[0], lang, keyterms));
+      const mode = req.query.mode === "translate" ? "translate" : "codemix";
+      res.json(await sarvamStt(sarvam, audio, String(req.headers["content-type"] ?? "audio/webm").split(";")[0], lang, keyterms, mode));
     } catch (e) { next(e); }
   });
 
@@ -143,10 +144,28 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     } catch (e) { next(e); }
   });
 
+  // Kiosk lines in more Indian languages (PRD K2, Sarvam mode only), cached so each line is paid for once.
+  const tcache = new TtsCache(600);
+  r.post("/voice/translate", rateLimit(240), async (req, res, next) => {
+    try {
+      const text = String(req.body?.text ?? "").trim();
+      const target = sarvamCode(String(req.body?.target ?? ""), "");
+      if (!text || text.length > 600 || !target) throw new AppError("VALIDATION", "Give text (≤ 600 characters) and a target language like ta-IN.");
+      if (target === "en-IN") return res.json({ text });
+      const k = `${target}|${text}`;
+      const hit = tcache.get(k);
+      if (hit) return res.json({ text: hit, cached: true });
+      await new Promise<void>((ok, bad) => needKey(req, res, (e?: unknown) => (e ? bad(e) : ok())));
+      const out = await sarvamTranslate(sarvam, text, target);
+      tcache.set(k, out);
+      res.json({ text: out, cached: false });
+    } catch (e) { next(e); }
+  });
+
   r.post("/voice/tts", rateLimit(120), async (req, res, next) => {
     try {
       const text = String(req.body?.text ?? "").trim();
-      const lang = req.body?.lang === "en" ? "en" : "hi";
+      const lang = sarvamCode(String(req.body?.lang ?? "hi"));
       if (!text || text.length > 600) throw new AppError("VALIDATION", "Text must be 1 to 600 characters.");
       const k = `${lang}|${text}`;
       const hit = cache.get(k);

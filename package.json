@@ -15,6 +15,7 @@
     "start": "node server/dist/server/src/index.js",
     "test": "tsx --test shared/test/*.test.ts server/test/*.test.ts",
     "e2e": "python scripts/e2e.py",
+    "e2e:providers": "python scripts/e2e_providers.py",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit"
   },
   "dependencies": {

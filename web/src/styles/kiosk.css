@@ -157,3 +157,8 @@
 .dock.idle.with-help .fast { grid-column: 1; }
 .dock.idle.with-help .btn.wide { height: 100%; }
 @media (orientation: landscape) and (max-height: 900px) { .dock.idle.with-help { grid-template-columns: 1fr 150px; } }
+/* more languages (K2, Sarvam mode only): tiles in each language's own script */
+.morelangs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; align-items: center; }
+.morelangs .e { width: 100%; font-size: var(--t1); }
+.lang-chip { min-height: 64px; padding: 4px 18px; border: 2px solid var(--sign-ink); border-radius: var(--r-m); background: var(--surface-raised); color: var(--sign-ink); font-size: var(--t3); font-weight: 600; display: grid; line-height: 1.15; text-align: left; }
+.lang-chip small { font-size: var(--t1); font-weight: 500; }

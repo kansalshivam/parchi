@@ -45,6 +45,11 @@ export interface KioskView {
   finish: () => void;
   /** Which voice is in use now ("sarvam" falls back to "browser" after any Sarvam failure). */
   voice: "browser" | "sarvam" | "wispr" | "test";
+  /** More languages (K2): offered only when the server can translate and speak them (Sarvam key set) */
+  extraLanguagesOn: boolean;
+  /** the patient's language when it is not Hindi/English (e.g. "ta-IN"); the kiosk then works in English inside */
+  voiceLang: string | null;
+  chooseExtra: (code: string) => void;
 }
 
 export function useKiosk(): KioskView {
@@ -72,6 +77,11 @@ export function useKiosk(): KioskView {
   ttsRef.current = useSarvamTts;
   const sttKind = useRef(serverStt);
   sttKind.current = serverStt;
+  const extraLanguagesOn = !TEST && !sarvamDown && cfg?.stt === "sarvam" && cfg?.tts === "sarvam";
+  const [voiceLang, setVoiceLang] = useState<string | null>(null);
+  const voiceLangRef = useRef<string | null>(null);
+  voiceLangRef.current = voiceLang;
+  const [shown, setShown] = useState<{ src: string; text: string } | null>(null);
   const draftId = useRef<string | null>(null);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
@@ -89,7 +99,7 @@ export function useKiosk(): KioskView {
   stateRef.current = state;
 
   const dispatch = useCallback((e: KioskEvent) => {
-    if (e.type === "START" || e.type === "RESET") { clips.current = []; }
+    if (e.type === "START" || e.type === "RESET") { clips.current = []; setVoiceLang(null); voiceLangRef.current = null; }
     if (e.type === "START") { clientId.current = crypto.randomUUID(); draftId.current = null; beepAnnounced.current = false; setError(browserSttSupported() ? null : "STT_UNSUPPORTED"); }
     listener.current.stop();
     speaker.current?.cancel();
@@ -147,6 +157,16 @@ export function useKiosk(): KioskView {
       if (s.step === "intro" && !beepAnnounced.current) { lines.push(say("beep", lang)); beepAnnounced.current = true; }
       for (const l of lines) {
         if (cancelled) return;
+        if (voiceLangRef.current && ttsRef.current) {
+          // English line → the patient's language → spoken by Sarvam; any failure: English with browser voice
+          try {
+            const { text } = await api<{ text: string }>("/voice/translate", { json: { text: l, target: voiceLangRef.current } });
+            if (cancelled) return;
+            sarvamS.current ??= new SarvamSpeaker();
+            await sarvamS.current.speak(text, voiceLangRef.current);
+            continue;
+          } catch { if (cancelled) return; setSarvamDown(true); sarvamRef.current = false; ttsRef.current = false; setVoiceLang(null); voiceLangRef.current = null; }
+        }
         if (ttsRef.current) {
           sarvamS.current ??= new SarvamSpeaker();
           try { await sarvamS.current.speak(l, lang); continue; }
@@ -178,10 +198,14 @@ export function useKiosk(): KioskView {
         setListening(true);
         maxLevel.current = 0;
         if (!TEST) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
-        const L = sarvamRef.current
-          ? (sarvamL.current ??= sttKind.current === "wispr" ? new SarvamListener("/api/voice/wispr", true) : new SarvamListener())
-          : listener.current;
-        L.start(lang, {
+        const extra = voiceLangRef.current;
+        const L = extra && sarvamRef.current
+          ? new SarvamListener("/api/voice/stt?mode=translate") // their language in, English text out
+          : sarvamRef.current
+            ? (sarvamL.current ??= sttKind.current === "wispr" ? new SarvamListener("/api/voice/wispr", true) : new SarvamListener())
+            : listener.current;
+        if (extra && sarvamRef.current) sarvamL.current = L as SarvamListener;
+        L.start((extra ?? lang) as Lang, {
           onInterim: setInterim,
           onFinal: (t) => { endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
           onSilence: () => {
@@ -215,6 +239,17 @@ export function useKiosk(): KioskView {
   const repeat = useCallback(() => { listener.current.stop(); speaker.current?.cancel(); sarvamL.current?.stop(); sarvamS.current?.cancel(); setInterim(""); setNudge((n) => n + 1); }, []);
   const finish = useCallback(() => { listener.current.finish(); sarvamL.current?.finish(); }, []);
   const voice: KioskView["voice"] = TEST ? "test" : serverStt ?? "browser";
+  const chooseExtra = useCallback((code: string) => { setVoiceLang(code); voiceLangRef.current = code; dispatch({ type: "CHOOSE", value: "en" }); }, [dispatch]);
 
-  return { state, interim, level, speaking, listening, error, dispatch, promptText, repeat, finish, voice };
+  // show the question in the patient's language too
+  useEffect(() => {
+    if (!voiceLang || !promptText) return;
+    let live = true;
+    api<{ text: string }>("/voice/translate", { json: { text: promptText, target: voiceLang } })
+      .then((r) => live && setShown({ src: promptText, text: r.text })).catch(() => {});
+    return () => { live = false; };
+  }, [voiceLang, promptText]);
+  const display = voiceLang && shown?.src === promptText ? shown.text : promptText;
+
+  return { state, interim, level, speaking, listening, error, dispatch, promptText: display, repeat, finish, voice, extraLanguagesOn, voiceLang, chooseExtra };
 }

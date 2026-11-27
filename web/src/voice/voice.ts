@@ -249,7 +249,7 @@ export class SarvamListener implements Listener {
           try {
             const recorded = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
             const blob = this.wav16k ? await toWav16k(recorded) : recorded;
-            const res = await fetch(`${this.endpoint}?lang=${lang}`, { method: "POST", headers: { "content-type": blob.type }, body: blob });
+            const res = await fetch(`${this.endpoint}${this.endpoint.includes("?") ? "&" : "?"}lang=${lang}`, { method: "POST", headers: { "content-type": blob.type }, body: blob });
             if (cancelled) return;
             if (!res.ok) return h.onError("STT_FAILED");
             const { text } = (await res.json()) as { text: string };
@@ -288,7 +288,8 @@ export class SarvamSpeaker implements Speaker {
   private audio: HTMLAudioElement | null = null;
   private cancelled = false;
 
-  async speak(text: string, lang: Lang) {
+  /** lang: "hi", "en" or a Sarvam code such as "ta-IN" */
+  async speak(text: string, lang: Lang | string) {
     this.cancelled = false;
     const res = await fetch("/api/voice/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang }) });
     if (!res.ok) throw new Error(`tts ${res.status}`);

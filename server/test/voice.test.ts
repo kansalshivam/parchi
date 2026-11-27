@@ -129,3 +129,26 @@ test("Wispr: upstream error maps to STT_FAILED", async () => {
     assert.equal((await r.json()).code, "STT_FAILED");
   } finally { s.close(); }
 });
+
+test("more languages (K2): translate route and STT translate mode", async () => {
+  const calls: any[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    if (url.endsWith("/translate")) { const b = JSON.parse(String(init.body)); calls.push(b); return new Response(JSON.stringify({ translated_text: "வணக்கம்", source_language_code: "en-IN" }), { status: 200 }); }
+    const f = init.body as FormData; calls.push({ mode: f.get("mode"), lang: f.get("language_code") });
+    return new Response(JSON.stringify({ transcript: "My name is Murugan, age 54, chest pain", language_code: "ta-IN" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const s = await serve({ sarvamKey: "k1", fetchImpl });
+  const tr = (text: string, target: string) => fetch(`${s.base}/voice/translate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, target }) });
+  try {
+    const a = await (await tr("Namaste.", "ta-IN")).json();
+    assert.equal(a.text, "வணக்கம்");
+    assert.equal((await (await tr("Namaste.", "ta-IN")).json()).cached, true);
+    assert.equal(calls[0].target_language_code, "ta-IN");
+    assert.equal(calls[0].source_language_code, "en-IN");
+    assert.equal(calls[0].model, "mayura:v1");
+    assert.equal((await tr("x", "xx-IN")).status, 400);
+    const r = await fetch(`${s.base}/voice/stt?lang=ta-IN&mode=translate`, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(4000) });
+    assert.equal((await r.json()).text, "My name is Murugan, age 54, chest pain");
+    assert.deepEqual(calls.at(-1), { mode: "translate", lang: "ta-IN" });
+  } finally { s.close(); }
+});
