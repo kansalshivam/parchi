@@ -126,7 +126,11 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
 
       {err && <p className="err" role="alert">{err}</p>}
       <div className="ed-actions">
-        <button type="submit" className="cbtn primary" disabled={busy}><I.Printer size={22} />Verify &amp; print token<kbd>Enter</kbd></button>
+        {d.redFlag ? (
+          <button type="submit" className="cbtn" disabled={busy}><I.Printer size={22} />Not urgent after checking: print OPD token</button>
+        ) : (
+          <button type="submit" className="cbtn primary" disabled={busy}><I.Printer size={22} />Verify &amp; print token<kbd>Enter</kbd></button>
+        )}
         <span className="hint">Room {dep.room}, {dep.en}</span>
         {!rejecting ? (
           <button type="button" className="cbtn ghost" onClick={() => setRejecting(true)}>Reject…</button>

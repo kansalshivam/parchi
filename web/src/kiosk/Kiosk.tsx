@@ -90,6 +90,14 @@ function signTitle(v: KioskView): string {
   return v.promptText;
 }
 
+/** Prompt variables in the other language (village names have both spellings). */
+function otherVars(s: KioskState, other: Lang): Record<string, string | number> {
+  const vars: Record<string, string | number> = { ...s.prompt.vars };
+  const [a, b] = s.villageChoices ?? [];
+  if (s.step === "village" && a && b) { vars.a = other === "hi" ? a.hi : a.en; vars.b = other === "hi" ? b.hi : b.en; }
+  return vars;
+}
+
 const ERRORS: Record<string, { hi: string; en: string }> = {
   STT_UNSUPPORTED: { hi: "इस ब्राउज़र में आवाज़ से भरना नहीं चलता। Chrome खोलिए, या नीचे छूकर और लिखकर भरिए।", en: "Voice input doesn't work in this browser. Open Chrome, or touch and type below." },
   MIC_DENIED: { hi: "माइक चालू नहीं हो पाया। क्लर्क जी को बुलाइए, या लिखकर भरिए।", en: "The microphone is blocked. Call the clerk, or type instead." },
@@ -110,7 +118,7 @@ function Sign({ v, calm, children }: { v: KioskView; calm?: boolean; children?: 
       {!calm && s.step !== "readback" && (
         <p className="hint">
           {choices.length ? t(L, "बोलकर बताइए, या नीचे छूकर चुनिए।", "Say it, or touch one below.") : t(L, "बीप के बाद बोलिए।", "Speak after the beep.")}
-          <span lang={other}>{s.step === "language" ? "Say it, or touch one below." : say(id, other, { ...s.prompt.vars })}</span>
+          <span lang={other}>{s.step === "language" ? "Say it, or touch one below." : say(id, other, otherVars(s, other))}</span>
         </p>
       )}
       {err && <p className="heard" role="alert"><I.Alert size={22} />{t(L, err.hi, err.en)}</p>}

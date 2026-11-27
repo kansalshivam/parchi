@@ -68,7 +68,7 @@ export default function Queue() {
             <li key={r.departmentId} className={fresh === r.departmentId ? "tile fresh" : "tile"} aria-live={fresh === r.departmentId ? "assertive" : undefined}>
               <div className="dept"><b>{r.hi}</b><span lang="en">{r.en}</span></div>
               <div className="room">कमरा<b className="num">{r.room}</b></div>
-              <div className="now"><span>अभी / Now</span><b className="num">{r.nowCalling ?? "—"}</b></div>
+              <div className="now"><span>अभी / Now</span>{r.nowCalling ? <b className="num">{r.nowCalling}</b> : <b className="none">शुरू नहीं<small lang="en">Not started</small></b>}</div>
               <div className="next"><span>अगले / Next</span>{r.next.length ? r.next.map((n) => <b key={n} className="num">{n}</b>) : <em>—</em>}</div>
             </li>
           ))}

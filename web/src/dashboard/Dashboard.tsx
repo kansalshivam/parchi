@@ -59,7 +59,7 @@ export default function Dashboard() {
                   onMouseEnter={() => setHover(r.departmentId)} onFocus={() => setHover(r.departmentId)} tabIndex={0}
                   aria-label={`${r.en}: ${r.registered} registered, ${r.waiting} waiting`}>
                   <span className="bl">{r.en}<small>{r.hi}</small></span>
-                  <span className="track"><i style={{ width: `${(r.registered / max) * 100}%` }} /></span>
+                  <span className="track">{r.registered > 0 && <i style={{ width: `${(r.registered / max) * 100}%` }} />}</span>
                   <span className="bv num">{r.registered}<small>{r.waiting} waiting</small></span>
                   {hover === r.departmentId && (
                     <span className="tip" role="tooltip"><b>{r.en}</b>{r.registered} registered today · {r.waiting} waiting now · Room {departmentById(r.departmentId).room}</span>

@@ -33,3 +33,5 @@
 .board-empty span { display: block; font-family: var(--font-ui); font-size: var(--b1); color: var(--text-muted); }
 .board-foot { font-size: var(--b1); color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 14px; }
 .board-foot span { display: block; }
+.tile .now b.none { font-size: var(--b2); font-weight: 600; color: var(--text-muted); line-height: 1.2; display: block; }
+.tile .now b.none small { display: block; font-family: var(--font-ui); font-size: var(--b1); font-weight: 400; }

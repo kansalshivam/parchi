@@ -25,7 +25,7 @@
 .bl { font-size: var(--t2); font-weight: 600; line-height: 1.15; }
 .bl small, .bv small { display: block; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }
 .track { height: 18px; display: block; }
-.track i { display: block; height: 100%; min-width: 2px; background: var(--brand-green); border-radius: 0 4px 4px 0; transition: width var(--dur-slow) var(--ease-out); }
+.track i { display: block; height: 100%; min-width: 4px; background: var(--brand-green); border-radius: 0 4px 4px 0; transition: width var(--dur-slow) var(--ease-out); }
 .bv { font-family: var(--font-display); font-size: var(--t3); font-weight: 700; line-height: 1.1; }
 .tip { position: absolute; right: 120px; top: -6px; transform: translateY(-100%); background: var(--text); color: var(--bg); border-radius: var(--r-s); padding: 8px 12px; font-size: var(--t1); z-index: 2; pointer-events: none; box-shadow: var(--shadow-paper); }
 .tip b { display: block; font-size: var(--t2); }

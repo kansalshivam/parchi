@@ -19,6 +19,12 @@ const NORMAL = [
 ];
 const NEGATED = ["seene mein dard nahi hai", "सीने में दर्द नहीं है", "behosh nahi hui", "chest pain no", "lakwa nahi hai"];
 
+// Found in the browser check (27 Nov): intensifiers between the words of a danger phrase.
+const DANGER_GAPPED = ["मेरे पिताजी को सीने में बहुत दर्द है", "chhati mein tez dard ho raha hai", "seene mein bahut zyada dard", "बहुत खून बह रहा है", "saans lene mein bahut dikkat"];
+DANGER_GAPPED.forEach((t) => test(`flags danger with filler words: ${t}`, () => assert.ok(redFlags(t), t)));
+const NEGATED_GAPPED = ["सीने में नहीं, पेट में दर्द है", "seene mein dard bilkul nahi hai"];
+NEGATED_GAPPED.forEach((t) => test(`gapped negation respected: ${t}`, () => assert.equal(redFlags(t), null, t)));
+
 DANGER.forEach((t) => test(`flags danger: ${t}`, () => assert.ok(redFlags(t), t)));
 NORMAL.forEach((t) => test(`no flag: ${t}`, () => assert.equal(redFlags(t), null, t)));
 NEGATED.forEach((t) => test(`negation respected: ${t}`, () => assert.equal(redFlags(t), null, t)));
