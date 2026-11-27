@@ -93,7 +93,7 @@ stuck kiosk from using up the credit.
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
 tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 3,450 lines of app code and 630 lines of
-tests, written for this hackathon. `npm test` runs 177 tests (parser, danger signs, routing, villages, the kiosk
+tests, written for this hackathon. `npm test` runs 178 tests; `npm run e2e` drives the built app in a real browser (14 checks) (parser, danger signs, routing, villages, the kiosk
 conversation, the API, token order under load, the Sarvam proxy with a stub).
 
 ## Privacy and safety
@@ -107,7 +107,7 @@ conversation, the API, token order under load, the Sarvam proxy with a stub).
 
 ABHA number / OTP lookup and creation, a camera, more Indian languages (Sarvam supports them; the prompts and
 parser are Hindi and English today), the full LGD village list (a 16-village demo list for one district is bundled),
-integration with the hospital's own system (the record is already shaped like a Scan & Share registration).
+an on-screen number keypad for the phone (phone is optional; it is read back digit by digit and can be corrected by voice or typed), integration with the hospital's own system (the record is already shaped like a Scan & Share registration).
 
 ## Screens
 

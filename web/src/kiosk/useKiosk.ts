@@ -20,6 +20,11 @@ function readbackLines(s: KioskState): string[] {
   if (f.age !== null) lines.push(L === "hi" ? `उम्र, ${f.age} साल।` : `Age, ${f.age} years.`);
   if (f.village) lines.push(L === "hi" ? `गाँव, ${f.village}।` : `Village, ${f.village}.`);
   if (f.complaint) lines.push(L === "hi" ? `तकलीफ़, ${f.complaint}।` : `Problem, ${f.complaint}.`);
+  if (f.phone) {
+    // digit by digit in groups of 3-3-4, so a misheard digit is easy to catch (PRD S5)
+    const g = [f.phone.slice(0, 3), f.phone.slice(3, 6), f.phone.slice(6)].map((x) => x.split("").join(" "));
+    lines.push(L === "hi" ? `मोबाइल, ${g.join(", ")}।` : `Mobile, ${g.join(", ")}.`);
+  }
   lines.push(say("isRight", L));
   return lines;
 }

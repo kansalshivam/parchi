@@ -31,6 +31,7 @@ export function Slip({ s, stamped }: { s: KioskState; stamped?: boolean }) {
       key: "complaint", icon: <I.Heart className="ic" />, hi: "तकलीफ़", en: "Problem", st: state(["complaint"], !!f.complaint), small: true,
       value: [f.complaint, f.duration && t(L, `${f.duration} से`, `for ${f.duration}`)].filter(Boolean).join(", "), sure: conf("complaint"),
     },
+    ...(f.phone ? [{ key: "phone", icon: <I.Phone className="ic" />, hi: "मोबाइल", en: "Mobile", st: "value" as RowState, value: <span className="num">{f.phone.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")}</span>, sure: conf("phone"), small: true }] : []),
     {
       key: "dept", icon: <I.Doc className="ic" />, hi: "विभाग", en: "Department", st: dept ? "value" : "later",
       value: dept ? `${t(L, dept.hi, dept.en)} · ${t(L, "कमरा", "Room")} ${dept.room}` : "", sure: !!dept, later: t(L, "आख़िर में बताएँगे", "Shown at the end"), small: true,

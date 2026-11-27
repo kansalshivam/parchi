@@ -266,6 +266,7 @@ export default function Kiosk() {
           <Floor step={s.step} lang={L} />
           <section className="body">
             <Sign v={v} calm={calm}>
+              {(s.step === "department" || s.step === "sending" || s.step === "waiting") && <p className="hint">{t(L, "यह सिर्फ़ सुझाव है, क्लर्क जी पक्का करेंगे।", "This is only a suggestion; the clerk will confirm.")}</p>}
               {s.step === "waiting" && <p className="hint">{t(L, "थोड़ा रुकिए, नंबर यहीं बोला जाएगा।", "Please wait, your number will be spoken here.")}</p>}
             </Sign>
             <Slip s={s} />

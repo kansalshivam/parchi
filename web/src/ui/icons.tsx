@@ -30,4 +30,5 @@ export const Printer = (p: P) => <Icon {...p}><path d="M7 9V3h10v6M7 17H4v-7h16v
 export const Board = (p: P) => <Icon {...p}><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4M7 9h4M7 12h6" /></Icon>;
 export const Chart = (p: P) => <Icon {...p}><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3" /></Icon>;
 export const Back = (p: P) => <Icon strokeWidth={2.2} {...p}><path d="M15 5l-7 7 7 7" /></Icon>;
+export const Phone = (p: P) => <Icon {...p}><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></Icon>;
 export const Close = (p: P) => <Icon strokeWidth={2.2} {...p}><path d="M6 6l12 12M18 6L6 18" /></Icon>;

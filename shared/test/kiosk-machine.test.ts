@@ -148,3 +148,13 @@ test("village choice: a cut-off name offers the two that start the same; 'पह
   assert.equal(s.step, "department");
   assert.equal(s.fields.village, "बरहज");
 });
+
+test("phone said in the sentence can be corrected by voice", () => {
+  let s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"),
+    heard("मेरा नाम कमला देवी है उम्र बासठ साल गांव सलेमपुर फोन 9839012345 पेट में दर्द")]);
+  assert.equal(s.step, "readback");
+  assert.equal(s.fields.phone, "9839012345");
+  s = run([heard("फोन नंबर 9839012346")], s);
+  assert.equal(s.fields.phone, "9839012346");
+  assert.equal(s.fields.name, "कमला देवी");
+});
