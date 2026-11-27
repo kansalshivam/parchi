@@ -93,8 +93,10 @@ stuck kiosk from using up the credit.
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
 tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 3,450 lines of app code and 630 lines of
-tests, written for this hackathon. `npm test` runs 178 tests; `npm run e2e` drives the built app in a real browser (14 checks) (parser, danger signs, routing, villages, the kiosk
-conversation, the API, token order under load, the Sarvam proxy with a stub).
+tests, written for this hackathon. `npm test` runs 178 tests (parser, danger signs, routing, villages, the kiosk
+conversation, the API, token order under load, the Sarvam proxy with a stub). `npm run e2e` (after `npm run build`,
+needs Python Playwright) drives the built app in a real browser with scripted speech: 14 checks from kiosk to clerk
+to queue board, plus both Emergency paths.
 
 ## Privacy and safety
 
