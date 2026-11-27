@@ -1,6 +1,7 @@
 import { findNumbers, extractPhone, parseNumberAt, fold } from "./hindi-numbers.js";
 import { normalize, tidyName } from "./normalize.js";
 import { DEPARTMENTS } from "./departments.js";
+import { matchVillage, type Village } from "./villages.js";
 
 // Rule-based understanding of one spoken registration answer (D-05, D-07).
 // Works offline in the browser and is re-run on the server. It never guesses a diagnosis.
@@ -36,6 +37,7 @@ const DISTRICT_CUE = W("zila", "jila", "jilla", "जिला", "जिल्ल
 const COMPLAINT_CUE = W("takleef", "taklif", "तकलीफ", "problem", "dikkat", "दिक्कत", "pareshani", "परेशानी", "bimari", "बीमारी", "शिकायत", "shikayat");
 const DURATION_UNIT: Record<string, string> = { din: "दिन", दिन: "दिन", days: "दिन", day: "दिन", hafte: "हफ्ते", हफ्ते: "हफ्ते", hafta: "हफ्ता", हफ्ता: "हफ्ता", week: "हफ्ते", weeks: "हफ्ते", mahine: "महीने", महीने: "महीने", mahina: "महीना", महीना: "महीना", month: "महीने", months: "महीने" };
 const DURATION_UNITS = new Set(Object.keys(DURATION_UNIT).map(fold));
+const MULTIPLIER_WORDS = W("sau", "सौ", "hazaar", "हजार", "hazar", "rupaye", "रुपये", "rs", "baje", "बजे", "number", "नंबर");
 // Words that end a captured name/village/district.
 const STOP = W(
   "hai", "है", "hain", "हैं", "hu", "hun", "hoon", "हूं", "हूँ", "aur", "और", "and", "se", "से", "ka", "का", "ki", "की", "ke", "के", "mein", "में", "me",
@@ -43,13 +45,16 @@ const STOP = W(
   "phone", "फोन", "mobile", "मोबाइल", "number", "नंबर", "takleef", "तकलीफ", "problem", "dikkat", "दिक्कत", "naam", "नाम", "village", "years", "year",
   "ji", "जी", "wala", "वाला", "wali", "वाली", "rehne", "रहने", "rahti", "रहती", "rahta", "रहता",
   "main", "मैं", "i", "unko", "उनको", "unhe", "उन्हें", "unki", "उनकी", "mujhe", "मुझे", "muje", "ko", "को", "since", "have", "has", "the",
+  "inko", "इनको", "usko", "उसको", "isko", "इसको", "inhe", "इन्हें", "woh", "wo", "वो", "वह", "yeh", "ye", "यह", "ये", "am", "old", "aaya", "आया", "aayi", "आई", "aaye", "आए",
 );
+for (const set of [NAME_CUE, AGE_CUE, VILLAGE_CUE, DISTRICT_CUE, COMPLAINT_CUE, YEARS]) for (const w of set) STOP.add(w);
+
 // Symptom and body-part words end a captured name/village (from the department table + common body words).
 const SYMPTOM = new Set<string>([
   ...DEPARTMENTS.flatMap((d) => d.words).filter((w) => !w.includes(" ")).map(fold),
   ...["dard", "दर्द", "pain", "sir", "सिर", "pet", "पेट", "haath", "हाथ", "pair", "पैर", "seena", "सीना", "seene", "सीने", "saans", "सांस",
     "आंख", "aankh", "kamar", "कमर", "bukhar", "बुखार", "khoon", "खून", "chot", "चोट", "sujan", "सूजन", "jalan", "जलन", "safed", "सफेद",
-    "headache", "fever", "cough", "problem", "chakkar", "चक्कर", "kam", "कम"].map(fold),
+    "headache", "fever", "cough", "problem", "chakkar", "चक्कर", "kam", "कम", "peshab", "पेशाब", "urine", "pith", "पीठ", "gardan", "गर्दन", "daant", "दांत", "tooth"].map(fold),
 ]);
 const FILLER_TAIL = W("hai", "है", "hain", "हैं", "ho", "हो", "rahi", "रही", "raha", "रहा", "rahe", "रहे", "gaya", "गया", "gayi", "गई", "hua", "हुआ", "hui", "हुई", "ji", "जी", "please");
 const FEMALE = W("devi", "देवी", "kumari", "कुमारी", "bai", "बाई", "begum", "बेगम", "ben", "बेन", "bano", "बानो", "khatoon", "खातून", "mahila", "महिला", "female", "aurat", "औरत", "ladki", "लड़की", "woman", "lady", "stri", "स्त्री");
@@ -57,14 +62,34 @@ const MALE = W("singh", "सिंह", "kumar", "कुमार", "lal", "ल�
 const FAMILY_F = ["meri maa", "मेरी मां", "मेरी माँ", "meri mummy", "मेरी मम्मी", "meri patni", "मेरी पत्नी", "meri wife", "meri beti", "मेरी बेटी", "meri dadi", "मेरी दादी", "meri nani", "मेरी नानी", "my mother", "my wife", "my daughter"];
 const FAMILY_M = ["mere papa", "मेरे पापा", "mere pita", "मेरे पिता", "pitaji", "पिताजी", "mere pati", "मेरे पति", "mera beta", "मेरा बेटा", "mere dada", "मेरे दादा", "mere nana", "मेरे नाना", "my father", "my husband", "my son"];
 
-interface Tok { raw: string; f: string; i: number }
+// Someone else is speaking: a possessive followed by a relation ("मेरी मां", "hamari dadi", "mere bete ka"),
+// or the name is introduced as "inka/unka naam" (their name).
+const POSSESSIVE = W("mera", "मेरा", "meri", "मेरी", "mere", "मेरे", "hamari", "हमारी", "hamara", "हमारा", "hamare", "हमारे", "my", "our");
+const REL_F = W("maa", "मां", "मा", "mummy", "मम्मी", "mother", "patni", "पत्नी", "wife", "beti", "बेटी", "daughter", "dadi", "दादी", "nani", "नानी", "behen", "बहन", "sister", "bahu", "बहू", "saas", "सास", "bachchi", "बच्ची");
+const REL_M = W("papa", "पापा", "pita", "पिता", "pitaji", "पिताजी", "father", "pati", "पति", "husband", "beta", "बेटा", "bete", "बेटे", "son", "dada", "दादा", "nana", "नाना", "bhai", "भाई", "brother", "sasur", "ससुर");
+const REL_ANY = W("bachcha", "बच्चा", "bachche", "बच्चे", "child", "baby");
+const THEIR_NAME = W("inka", "इनका", "unka", "उनका", "iska", "इसका", "uska", "उसका");
+// Verb agreement gives the gender: "saath saal ka hoon" (m), "65 varsh ki hoon" (f), "aaya hoon" / "aayi hoon".
+const AGREE_M = W("ka", "का", "aaya", "आया");
+const AGREE_F = W("ki", "की", "aayi", "आई");
+const AM = W("hu", "hun", "hoon", "हूं", "हूँ", "hai", "है");
+const SELF_I = W("main", "मैं", "mai");
+const FROM = W("from");
+const SE = W("se", "से");
+const CAME = W("aaya", "आया", "aayi", "आई", "aaye", "आए", "hoon", "हूं", "hu", "aate", "आते");
+
+/** brk: the speaker (or recogniser) put a comma or full stop right after this word, so a field ends here. */
+interface Tok { raw: string; f: string; i: number; brk?: boolean }
 
 function tokens(text: string): Tok[] {
-  return text
-    .replace(/[,.!?।॥|;:"“”‘’()]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((raw, i) => ({ raw, f: fold(normalize(raw)), i }));
+  const out: Tok[] = [];
+  for (const part of text.split(/\s+/)) {
+    const brk = /[,.!?।॥|;:]["”’)]*$/.test(part);
+    const raw = part.replace(/[,.!?।॥|;:"“”‘’()]/g, " ").trim();
+    for (const w of raw.split(/\s+/).filter(Boolean)) out.push({ raw: w, f: fold(normalize(w)), i: out.length });
+    if (brk && out.length) out[out.length - 1].brk = true;
+  }
+  return out;
 }
 
 /** Capture up to `max` tokens after position `start`, stopping at stop words and numbers. */
@@ -77,6 +102,7 @@ function grab(ts: Tok[], start: number, max = 3): Tok[] {
       break;
     }
     out.push(t);
+    if (t.brk) break;
   }
   return out;
 }
@@ -86,7 +112,7 @@ function grabBefore(ts: Tok[], end: number, max = 2): Tok[] {
   const out: Tok[] = [];
   for (let k = end - 1; k >= 0 && out.length < max; k--) {
     const t = ts[k];
-    if (STOP.has(t.f) || SYMPTOM.has(t.f) || /^\d/.test(t.f)) break;
+    if (STOP.has(t.f) || SYMPTOM.has(t.f) || /^\d/.test(t.f) || (t.brk && out.length)) break;
     out.unshift(t);
   }
   return out;
@@ -94,7 +120,7 @@ function grabBefore(ts: Tok[], end: number, max = 2): Tok[] {
 
 const join = (xs: Tok[]) => xs.map((t) => t.raw).join(" ");
 
-export function parseRegistration(text: string): ParseResult {
+export function parseRegistration(text: string, villages: Village[] = []): ParseResult {
   const ts = tokens(text);
   const n = normalize(text);
   const fields: Fields = { ...EMPTY_FIELDS };
@@ -107,6 +133,24 @@ export function parseRegistration(text: string): ParseResult {
   let speaker: "self" | "family" = "self";
   if (FAMILY_F.some((p) => n.includes(normalize(p)))) { speaker = "family"; fields.gender = "F"; confidence.gender = 0.9; }
   else if (FAMILY_M.some((p) => n.includes(normalize(p)))) { speaker = "family"; fields.gender = "M"; confidence.gender = 0.9; }
+  else {
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (!POSSESSIVE.has(ts[k].f)) continue;
+      const r = ts[k + 1].f;
+      const rel = (g: "F" | "M" | "") => { speaker = "family"; if (g) { fields.gender = g; confidence.gender = 0.9; } used.add(k); used.add(k + 1); if (ts[k + 2] && ["ka", "ki", "ke"].map(fold).concat([fold("का"), fold("की"), fold("के")]).includes(ts[k + 2].f)) used.add(k + 2); };
+      if (REL_F.has(r)) { rel("F"); break; }
+      if (REL_M.has(r)) { rel("M"); break; }
+      if (REL_ANY.has(r)) { rel(""); break; }
+    }
+    if (speaker === "self" && ts.some((t) => THEIR_NAME.has(t.f))) speaker = "family";
+    // "papa ka naam", "माँ का नाम": a relation word right before "ka/ki naam"
+    for (let k = 0; speaker === "self" && k + 2 < ts.length; k++) {
+      if (!NAME_CUE.has(ts[k + 2].f) || !["ka", "ki", "ke", fold("का"), fold("की"), fold("के")].includes(ts[k + 1].f)) continue;
+      if (REL_F.has(ts[k].f)) { speaker = "family"; fields.gender = "F"; confidence.gender = 0.9; }
+      else if (REL_M.has(ts[k].f)) { speaker = "family"; fields.gender = "M"; confidence.gender = 0.9; }
+      else if (REL_ANY.has(ts[k].f)) speaker = "family";
+    }
+  }
 
   // phone (10 digits starting 6-9)
   const phone = extractPhone(text);
@@ -134,6 +178,28 @@ export function parseRegistration(text: string): ParseResult {
     }
   }
 
+  // "main Rekha hoon" / "मैं सुनील हूं" / "I am Deepak"
+  if (!fields.name) {
+    for (let k = 0; k < ts.length; k++) {
+      const english = ts[k].f === "i" && ts[k + 1]?.f === "am";
+      if (!SELF_I.has(ts[k].f) && !english) continue;
+      const start = k + (english ? 2 : 1);
+      const got = grab(ts, start, 3);
+      const after = ts[start + got.length];
+      if (got.length && (english || (after && AM.has(after.f)))) { fields.name = tidyName(join(got)); confidence.name = 0.8; mark(got); break; }
+    }
+  }
+  // "Ramesh Chand, sixty two, ...": a short first phrase before a comma, with no cue, is probably the name (low confidence: read back + clerk)
+  if (!fields.name) {
+    const first = text.split(/[,।]/)[0];
+    const ft = tokens(first);
+    const plain = (t: Tok) => !STOP.has(t.f) && !SYMPTOM.has(t.f) && !/^\d/.test(t.f) && !parseNumberAt([t.raw], 0)
+      && !NAME_CUE.has(t.f) && !AGE_CUE.has(t.f) && !VILLAGE_CUE.has(t.f) && !["namaste", fold("नमस्ते"), "ji", fold("जी")].includes(t.f);
+    if (first !== text && ft.length >= 1 && ft.length <= 3 && ft.every(plain)) {
+      fields.name = tidyName(join(ft)); confidence.name = 0.5; ft.forEach((t) => used.add(t.i));
+    }
+  }
+
   // age: number after an age cue, or number followed by "saal"
   for (let k = 0; k < ts.length && fields.age === null; k++) {
     if (AGE_CUE.has(ts[k].f)) {
@@ -155,6 +221,20 @@ export function parseRegistration(text: string): ParseResult {
     }
   }
 
+  if (fields.age === null) {
+    // a lone number that is not a phone or a duration: probably the age; low confidence so the read-back confirms it
+    for (let k = 0; k < ts.length; k++) {
+      if (used.has(k)) continue;
+      const hit = parseNumberAt(ts.map((t) => t.raw), k);
+      if (!hit || hit.value <= 0 || hit.value > 110 || !Number.isInteger(hit.value) || (fields.phone && fields.phone.includes(ts[k].raw))) continue;
+      const next = ts[k + hit.used];
+      if (next && (DURATION_UNITS.has(next.f) || MULTIPLIER_WORDS.has(next.f))) continue;
+      fields.age = hit.value; confidence.age = 0.5;
+      for (let q = k; q < k + hit.used; q++) used.add(q);
+      break;
+    }
+  }
+
   // village: "gaon Barhaj" or "Barhaj gaon se"
   for (let k = 0; k < ts.length; k++) {
     if (VILLAGE_CUE.has(ts[k].f)) {
@@ -163,6 +243,34 @@ export function parseRegistration(text: string): ParseResult {
       if (got.length) { fields.village = tidyName(join(got)); confidence.village = 0.9; mark(got); used.add(k); break; }
     }
   }
+  // "from Rudrapur" / "Bhatni se aaya hoon" / "Salempur se,"
+  if (!fields.village) {
+    for (let k = 0; k < ts.length && !fields.village; k++) {
+      if (FROM.has(ts[k].f)) {
+        const got = grab(ts, k + 1, 2);
+        if (got.length) { fields.village = tidyName(join(got)); confidence.village = 0.7; mark(got); }
+      } else if (SE.has(ts[k].f) && k > 0 && !used.has(k - 1)) {
+        const before = grabBefore(ts, k, 2).filter((t) => !used.has(t.i));
+        if (!before.length || before.some((t) => DURATION_UNITS.has(t.f) || parseNumberAt([t.raw], 0))) continue;
+        const cameNext = !!ts[k + 1] && CAME.has(ts[k + 1].f);
+        const commaNext = new RegExp(`(^|\\s)${ts[k].raw}\\s*,`).test(text);
+        const v = tidyName(join(before));
+        if (cameNext || commaNext || (villages.length && matchVillage(v, villages).decision === "accept")) { fields.village = v; confidence.village = 0.7; mark(before); }
+      }
+    }
+  }
+  // still nothing: a name from the district's village list anywhere in the sentence
+  if (!fields.village && villages.length) {
+    for (let k = 0; k < ts.length && !fields.village; k++) {
+      for (const size of [2, 1]) {
+        const win = ts.slice(k, k + size);
+        if (win.length < size || win.some((t) => used.has(t.i) || STOP.has(t.f) || SYMPTOM.has(t.f))) continue;
+        const m = matchVillage(join(win), villages);
+        if (m.decision === "accept" && m.score >= 0.9) { fields.village = tidyName(join(win)); confidence.village = 0.8; mark(win); break; }
+      }
+    }
+  }
+
   // district: "zila Deoria" or "Deoria zila"
   for (let k = 0; k < ts.length; k++) {
     if (DISTRICT_CUE.has(ts[k].f)) {
@@ -177,6 +285,17 @@ export function parseRegistration(text: string): ParseResult {
     const words = ts.map((t) => t.f);
     if (words.some((w) => FEMALE.has(w))) { fields.gender = "F"; confidence.gender = 0.7; }
     else if (words.some((w) => MALE.has(w))) { fields.gender = "M"; confidence.gender = 0.6; }
+    else {
+      // "saath saal ka hoon", "4 saal ka hai", "aayi hoon": verb agreement
+      for (let k = 0; k + 1 < words.length; k++) {
+        const nextAm = AM.has(words[k + 1]);
+        const afterYears = k > 0 && YEARS.has(words[k - 1]);
+        const isKaKi = words[k] === fold("ka") || words[k] === fold("का") || words[k] === fold("ki") || words[k] === fold("की");
+        if (!(afterYears || (nextAm && !isKaKi))) continue;
+        if (AGREE_M.has(words[k])) { fields.gender = "M"; confidence.gender = 0.6; break; }
+        if (AGREE_F.has(words[k])) { fields.gender = "F"; confidence.gender = 0.6; break; }
+      }
+    }
   }
 
   // complaint: after a cue word, else the longest unused stretch that is not filler

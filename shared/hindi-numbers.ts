@@ -41,12 +41,21 @@ const ROMAN: Record<string, number> = {
   bahattar: 72, pachattar: 75, assi: 80, nabbe: 90, sau: 100,
 };
 
+// English number words (Chrome en-IN and Sarvam sometimes spell ages out: "sixty two").
+const ENGLISH: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  hundred: 100, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const ENGLISH_TENS = new Set(["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]);
+
 const VARIANT: Record<string, string> = { "पाँच": "पांच", "छः": "छह", "छे": "छह" };
 
 const WORD_VALUE = new Map<string, number>();
 DEVANAGARI_WORDS.forEach((w, i) => WORD_VALUE.set(fold(w), i));
 for (const [v, canon] of Object.entries(VARIANT)) WORD_VALUE.set(fold(v), WORD_VALUE.get(fold(canon))!);
 for (const [w, n] of Object.entries(ROMAN)) WORD_VALUE.set(w, n);
+for (const [w, n] of Object.entries(ENGLISH)) if (!WORD_VALUE.has(w)) WORD_VALUE.set(w, n);
 
 const foldKeys = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [fold(k), v]));
 const MULTIPLIER: Record<string, number> = foldKeys({ "सौ": 100, sau: 100, "हज़ार": 1000, "हजार": 1000, hazaar: 1000, hazar: 1000 });
@@ -78,9 +87,22 @@ export function parseNumberAt(tokens: string[], i: number): { value: number; use
   const cur = t(i + used);
   if (/^\d+$/.test(cur)) base = Number(cur);
   else if (WORD_VALUE.has(cur)) base = WORD_VALUE.get(cur)!;
+  else if (/^[a-z]+-[a-z]+$/.test(cur)) {
+    // "sixty-two"
+    const [a, b] = cur.split("-");
+    if (ENGLISH_TENS.has(a) && ENGLISH[b] && ENGLISH[b] < 10) return { value: ENGLISH[a] + ENGLISH[b], used: used + 1 };
+  }
 
   if (base === null) return null;
   used += 1;
+  // "sixty two"
+  if (ENGLISH_TENS.has(cur) && ENGLISH[t(i + used)] && ENGLISH[t(i + used)] < 10) { base += ENGLISH[t(i + used)]; used += 1; }
+  // "hundred and fifty", "one hundred and two"
+  if (cur in ENGLISH && cur !== "hundred" && t(i + used) === "hundred") { base *= 100; used += 1; }
+  if (base % 100 === 0 && base >= 100 && t(i + used) === "and") {
+    const rest = parseNumberAt(tokens, i + used + 1);
+    if (rest && rest.value < 100) { base += rest.value; used += 1 + rest.used; }
+  }
 
   let value = base;
   const mult = MULTIPLIER[t(i + used)];

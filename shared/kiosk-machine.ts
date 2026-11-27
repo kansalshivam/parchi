@@ -203,12 +203,12 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
       }
       if (yn === false) return ask(s, { step: "intro", prompt: { id: "intro" } });
       // they described something non-urgent instead: keep it as the complaint and continue
-      const parsed = parseRegistration(text);
+      const parsed = parseRegistration(text, ctx.villages);
       if (parsed.fields.complaint) return next({ ...s, fields: { ...s.fields, complaint: parsed.fields.complaint, duration: parsed.fields.duration || s.fields.duration } }, ctx);
       return failAttempt(s);
     }
     case "intro": {
-      const r = parseRegistration(text);
+      const r = parseRegistration(text, ctx.villages);
       const got = (Object.keys(r.fields) as FieldName[]).filter((k) => (k === "age" ? r.fields.age !== null : !!r.fields[k]));
       if (!got.length) return failAttempt(s);
       const fields = { ...s.fields };
