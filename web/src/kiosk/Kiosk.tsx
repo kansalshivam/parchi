@@ -3,7 +3,8 @@ import { useKiosk, type KioskView } from "./useKiosk";
 import { say, type Lang, type PromptId } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
 import type { Fields } from "../../../shared/parser";
-import type { KioskState, Step } from "../../../shared/kiosk-machine";
+import { placeName, type KioskState, type Step } from "../../../shared/kiosk-machine";
+import { villageName } from "../../../shared/villages";
 import { Band, ModeBadge } from "../ui/Band";
 import { t } from "./lang";
 import { Slip } from "./Slip";
@@ -74,9 +75,12 @@ function choicesFor(s: KioskState): Choice[] {
     case "fix":
       return [{ value: "yes", n: 1, big: t(L, "अब सही है", "It's right now"), e: t(L, "Nothing to change", "कुछ नहीं बदलना"), wide: true }];
     case "village": {
-      const vs = (s.villageChoices ?? []).slice(0, 2).map((v, i) => ({
-        value: v.en, n: i + 1, big: L === "hi" ? v.hi : v.en, d: t(L, `ज़िला ${v.district === "Deoria" ? "देवरिया" : v.district === "Gorakhpur" ? "गोरखपुर" : v.district}`, `${v.district} district`), e: L === "hi" ? `${v.en}, ${v.district}` : v.hi,
-      }));
+      const cs = (s.villageChoices ?? []).slice(0, 2);
+      const vs = cs.map((v, i) => {
+        const dist = v.district === "Deoria" ? "देवरिया" : v.district === "Gorakhpur" ? "गोरखपुर" : v.district;
+        const where = v.tehsil ? t(L, `तहसील ${v.tehsil}, ज़िला ${dist}`, `${v.tehsil} tehsil, ${v.district}`) : t(L, `ज़िला ${dist}`, `${v.district} district`);
+        return { value: `#${i}`, n: i + 1, big: villageName(v, L), d: where, e: L === "hi" ? `${v.en}${v.source === "lgd" ? ", LGD" : ""}` : v.hi || v.en };
+      });
       return [...vs, { value: "other", n: vs.length + 1, big: t(L, "कोई और गाँव", "Another village"), e: t(L, "Neither, I'll say it again", "दोनों नहीं, फिर से बोलूँगा"), wide: true }];
     }
     default:
@@ -95,7 +99,7 @@ function signTitle(v: KioskView): string {
 function otherVars(s: KioskState, other: Lang): Record<string, string | number> {
   const vars: Record<string, string | number> = { ...s.prompt.vars };
   const [a, b] = s.villageChoices ?? [];
-  if (s.step === "village" && a && b) { vars.a = other === "hi" ? a.hi : a.en; vars.b = other === "hi" ? b.hi : b.en; }
+  if (s.step === "village" && a && b) { vars.a = placeName(a, other, b); vars.b = placeName(b, other, a); }
   return vars;
 }
 

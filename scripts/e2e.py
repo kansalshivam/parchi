@@ -5,6 +5,7 @@ Needs Python Playwright (`pip install playwright && playwright install chromium`
 It starts its own server on port 8095 with a throw-away database, so it never touches real data.
 """
 import os, subprocess, sys, tempfile, time, urllib.request, json, shutil
+sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 8095
@@ -53,7 +54,7 @@ def main():
             kiosk.click(".start")
 
             # 1. Happy path with a spoken correction and a village choice
-            r = kiosk.evaluate(HEAR, ["हिंदी", "हाँ", "नहीं", "मेरा नाम कमला देवी है उम्र बासठ साल गांव बरह तीन दिन से पेट में दर्द और उल्टी", "नाम कमला नहीं, कोमल"])
+            r = kiosk.evaluate(HEAR, ["हिंदी", "हाँ", "नहीं", "मेरा नाम कमला देवी है उम्र बासठ साल गांव पथरदेवा तीन दिन से पेट में दर्द और उल्टी", "नाम कमला नहीं, कोमल"])
             check("kiosk listens at every step", r == "ok", r)
             h2 = kiosk.text_content(".sign h2") or ""
             check("read-back after correction", "सही है" in h2, h2)
@@ -61,12 +62,12 @@ def main():
             r = kiosk.evaluate(HEAR, ["हाँ सही है"])
             kiosk.wait_for_selector(".choice")
             choices = kiosk.locator(".choice b").all_text_contents()
-            check("village choices offered", choices[:2] == ["बरहज", "बरहलगंज"], str(choices))
+            check("sound-alike places offered (town Pathardeva, LGD village Pathardewa)", choices[0] == "पथरदेवा" and len(choices) == 3, ascii(choices))
             kiosk.evaluate(HEAR, ["पहला"])
             kiosk.wait_for_function("document.querySelector('.sign h2')?.textContent.includes('क्लर्क')", timeout=8000)
             drafts = api("/drafts")
             mine = [d for d in drafts if d["fields"]["name"] == "कोमल"]
-            check("draft reached the server", len(mine) == 1 and mine[0]["fields"]["village"] == "बरहज" and mine[0]["departmentId"] == "medicine", json.dumps(mine)[:200])
+            check("draft reached the server", len(mine) == 1 and mine[0]["fields"]["village"] == "पथरदेवा" and mine[0]["departmentId"] == "medicine", json.dumps(mine)[:200])
 
             # 2. Clerk sees it live, can replay the patient's voice, and verifies with Enter
             did = mine[0]["id"] if mine else ""

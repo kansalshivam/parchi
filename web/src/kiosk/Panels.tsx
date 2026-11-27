@@ -4,7 +4,7 @@ import { say, type Lang } from "../../../shared/prompts";
 import type { Fields } from "../../../shared/parser";
 import type { KioskState } from "../../../shared/kiosk-machine";
 import { VILLAGES } from "../data/villages";
-import { matchVillage } from "../../../shared/villages";
+import { matchVillage, villageName } from "../../../shared/villages";
 import { Keys } from "./Keypad";
 import { t } from "./lang";
 import * as I from "../ui/icons";
@@ -17,7 +17,7 @@ function villageHints(typed: string, L: Lang) {
   const q = typed.trim().toLowerCase();
   if (q.length < 2) return [];
   return VILLAGES.filter((v) => v.en.toLowerCase().startsWith(q) || v.hi.startsWith(typed.trim()) || matchVillage(typed, [v]).score >= 0.75)
-    .slice(0, 4).map((v) => ({ v, label: L === "hi" ? v.hi : v.en }));
+    .slice(0, 4).map((v) => ({ v, label: villageName(v, L) }));
 }
 
 export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Partial<Fields>) => void; onClose: () => void }) {

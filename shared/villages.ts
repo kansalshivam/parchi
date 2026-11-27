@@ -4,7 +4,10 @@ import { normalize } from "./normalize.js";
 // Matches a spoken village name against the district's official village list (PRD K10).
 // Recognisers return Devanagari or Latin, so both are reduced to one Latin "skeleton" before comparing.
 
-export interface Village { en: string; hi: string; tehsil?: string; district: string }
+export interface Village { en: string; hi: string; tehsil?: string; district: string; code?: number; source?: "lgd" }
+
+/** The name to show and say: the Hindi name when there is one, else the official English name. */
+export const villageName = (v: Village, lang: "hi" | "en") => (lang === "hi" && v.hi ? v.hi : v.en);
 export interface VillageMatch { best: Village | null; score: number; alternatives: Village[]; decision: "accept" | "ask" | "unknown" }
 
 const VOWEL_SIGNS: Record<string, string> = { "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ृ": "ri", "ं": "n", "ः": "h", "्": "" };
@@ -16,7 +19,22 @@ const LETTERS: Record<string, string> = {
 };
 
 /** Rough Latin skeleton: Devanagari transliterated, vowels dropped after the first letter, similar sounds merged. */
+const SKELETONS = new Map<string, string>();
+
 export function skeleton(text: string): string {
+  const hit = SKELETONS.get(text);
+  if (hit !== undefined) return hit;
+  const out = skeletonRaw(text);
+  if (SKELETONS.size > 20_000) SKELETONS.clear();
+  SKELETONS.set(text, out);
+  return out;
+}
+
+/** Loose Latin spelling with vowels kept: Devanagari transliterated, similar sounds merged, doubled letters collapsed. */
+const ROMAN = new Map<string, string>();
+export function romanize(text: string): string {
+  const hit = ROMAN.get(text);
+  if (hit !== undefined) return hit;
   const s = fold(normalize(text));
   let latin = "";
   const chars = [...s];
@@ -26,16 +44,24 @@ export function skeleton(text: string): string {
       latin += LETTERS[c];
       const next = chars[i + 1];
       if (next && "अआइईउऊएऐओऔ".includes(c)) continue;
-      if (next === undefined || (VOWEL_SIGNS[next] === undefined && next !== " ")) latin += "a"; // inherent vowel
+      // inherent vowel, except at the end of a word where Hindi drops it ("बरहज" is barhaj, not barhaja)
+      if (next !== undefined && next !== " " && VOWEL_SIGNS[next] === undefined) latin += "a";
     } else if (VOWEL_SIGNS[c] !== undefined) latin += VOWEL_SIGNS[c];
     else latin += c;
   }
-  return latin
+  const out = latin
     .replace(/[^a-z]/g, "")
     .replace(/w/g, "v").replace(/z/g, "j").replace(/q/g, "k").replace(/ph|f/g, "p").replace(/sh/g, "s").replace(/(.)h/g, "$1")
-    .replace(/(.)\1+/g, "$1")
-    .replace(/(?!^)[aeiou]/g, "");
+    .replace(/ee|ii/g, "i").replace(/oo|uu/g, "u").replace(/(.)\1+/g, "$1");
+  if (ROMAN.size > 20_000) ROMAN.clear();
+  ROMAN.set(text, out);
+  return out;
 }
+
+function skeletonRaw(text: string): string {
+  return romanize(text).replace(/(?!^)[aeiou]/g, "");
+}
+
 
 function levenshtein(a: string, b: string): number {
   const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -57,11 +83,27 @@ export function similarity(a: string, b: string): number {
   return 1 - levenshtein(x, y) / Math.max(x.length, y.length);
 }
 
-/** Like similarity, but a recogniser that cut the name short ("बरह…") still scores well on names that start the same. */
+function looseSimilarity(a: string, b: string): number {
+  const x = romanize(a), y = romanize(b);
+  if (!x || !y) return 0;
+  return 1 - levenshtein(x, y) / Math.max(x.length, y.length);
+}
+
+/**
+ * Consonant skeleton (robust to recogniser vowel errors) weighted with the vowel-aware spelling (tells "Barhaj"
+ * from "Bareji" in a 2,000-village list). A name cut short ("बरह…") still scores well on names that start the same.
+ */
+function fullScore(spoken: string, name: string): number {
+  return name ? 0.7 * similarity(spoken, name) + 0.3 * looseSimilarity(spoken, name) : 0;
+}
+
 function score(spoken: string, name: string): number {
+  if (!name) return 0;
   const x = skeleton(spoken), y = skeleton(name);
-  const s = similarity(spoken, name);
-  if (x.length >= 2 && y.length > x.length && y.startsWith(x)) return Math.max(s, 0.6 + (0.3 * x.length) / y.length);
+  let s = fullScore(spoken, name);
+  if (x.length >= 2 && y.length > x.length && y.startsWith(x)) s = Math.max(s, 0.6 + (0.3 * x.length) / y.length);
+  const rx = romanize(spoken), ry = romanize(name);
+  if (rx.length >= 3 && ry.length > rx.length && ry.startsWith(rx)) s = Math.min(1, s + 0.05); // "बरह…" really starts "Barhaj"
   return s;
 }
 
@@ -72,7 +114,9 @@ export function matchVillage(spoken: string, list: Village[]): VillageMatch {
     .sort((a, b) => b.s - a.s);
   const [top, second] = ranked;
   const alternatives = ranked.slice(0, 2).map((r) => r.v);
-  if (top.s >= 0.8 && (!second || top.s - second.s >= 0.15)) return { best: top.v, score: top.s, alternatives, decision: "accept" };
+  // ask only when another place really sounds alike; an exact spelling wins over near-misses
+  const whole = Math.max(fullScore(spoken, top.v.en), fullScore(spoken, top.v.hi)) >= 0.8; // a cut-off name is asked, never assumed
+  if (top.s >= 0.8 && whole && (!second || top.s - second.s >= 0.08)) return { best: top.v, score: top.s, alternatives, decision: "accept" };
   if (top.s >= 0.6) return { best: top.v, score: top.s, alternatives, decision: "ask" };
   return { best: null, score: top.s, alternatives, decision: "unknown" };
 }

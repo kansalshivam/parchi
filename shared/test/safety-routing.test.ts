@@ -57,3 +57,20 @@ test("near-identical villages are asked, not guessed", () => {
 });
 test("unknown village is kept as said (decision unknown)", () => assert.equal(matchVillage("Kathmandu", LIST).decision, "unknown"));
 test("Gauri Bazar two words", () => assert.equal(matchVillage("gauri bazar", LIST).best?.en, "Gauri Bazar"));
+
+// T042: the official LGD list for District Deoria (2,198 villages) plus towns
+import { VILLAGES as DISTRICT, LGD_VILLAGES, KEYTERMS } from "../village-list.js";
+test("LGD Deoria list is bundled and cited sizes hold", () => {
+  assert.equal(LGD_VILLAGES.length, 2198);
+  assert.ok(KEYTERMS.length > 0 && KEYTERMS.length <= 50);
+});
+test("real names resolve in the full district list (Hindi speech, English LGD names)", () => {
+  for (const [said, want] of [["भटनी", "Bhatni"], ["सलेमपुर", "Salempur"], ["तरकुलवा", "Tarkulwa"], ["मदनपुर", "Madanpur"], ["बरहज", "Barhaj"], ["Sallempoor", "Salempur"]]) {
+    const m = matchVillage(said, DISTRICT);
+    assert.equal(m.decision, "accept", said);
+    assert.equal(m.best?.en, want, said);
+  }
+});
+test("true sound-alikes in the official data are asked, not guessed", () => {
+  assert.equal(matchVillage("करमहा", DISTRICT).decision, "ask"); // LGD has both Karamaha and Karmaha
+});

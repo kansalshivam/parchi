@@ -7,7 +7,7 @@ import { kolkataDay } from "./db.js";
 import { sarvamStt, sarvamTts, TtsCache, DailyCap } from "./sarvam.js";
 import { AudioStore, AUDIO_LIMITS } from "./audio.js";
 import type { Draft } from "./service.js";
-import { VILLAGES } from "../../shared/village-list.js";
+import { KEYTERMS } from "../../shared/village-list.js";
 
 /** Small fixed-window rate limiter per client IP (threat model: DoS / credit burn). */
 function rateLimit(perMinute: number) {
@@ -116,7 +116,7 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     if (!cap.take(kolkataDay(Date.now()))) return next(new AppError("RATE_LIMITED", "Today's Sarvam limit is used up; using browser voice."));
     next();
   };
-  const keyterms = VILLAGES.flatMap((v) => [v.en, v.hi]);
+  const keyterms = KEYTERMS; // ≤ 50 (Sarvam limit): towns + tehsil seats; the full list is matched after recognition
 
   r.post("/voice/stt", rateLimit(60), needKey, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "2mb" }), async (req, res, next) => {
     try {

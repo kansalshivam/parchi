@@ -1,7 +1,7 @@
 import { parseRegistration, parseSingleField, missingFields, EMPTY_FIELDS, type Fields, type FieldName } from "./parser.js";
 import { redFlags, type RedFlag } from "./redflags.js";
 import { suggestDepartment } from "./routing.js";
-import { matchVillage, type Village } from "./villages.js";
+import { matchVillage, villageName, type Village } from "./villages.js";
 import { yesNo, type Lang, type PromptId } from "./prompts.js";
 import { fold } from "./hindi-numbers.js";
 import { normalize } from "./normalize.js";
@@ -79,11 +79,11 @@ function afterReadback(s: KioskState, ctx: MachineContext): KioskState {
   if (s.fields.village && ctx.villages.length && !s.villageChoices) {
     const m = matchVillage(s.fields.village, ctx.villages);
     if (m.decision === "accept" && m.best) {
-      const v = s.lang === "hi" ? m.best.hi : m.best.en;
+      const v = villageName(m.best, s.lang);
       s = { ...s, fields: { ...s.fields, village: v, district: s.fields.district || m.best.district }, confidence: { ...s.confidence, village: 0.95 } };
     } else if (m.decision === "ask" && m.alternatives.length >= 2) {
       const [a, b] = m.alternatives;
-      return ask(s, { step: "village", villageChoices: m.alternatives, prompt: { id: "villageWhich", vars: { a: s.lang === "hi" ? a.hi : a.en, b: s.lang === "hi" ? b.hi : b.en } } });
+      return ask(s, { step: "village", villageChoices: m.alternatives, prompt: { id: "villageWhich", vars: { a: placeName(a, s.lang, b), b: placeName(b, s.lang, a) } } });
     } else {
       s = { ...s, confidence: { ...s.confidence, village: Math.min(s.confidence.village ?? 0.5, 0.5) } }; // clerk will check
     }
@@ -136,6 +136,12 @@ function detectLang(text: string): Lang | null {
   if (/hindi|हिंदी|हिन्दी|hindustani/.test(n)) return "hi";
   if (/english|अंग्रेजी|angrezi|इंग्लिश/.test(n)) return "en";
   return null;
+}
+
+/** "भलुअनी (बरहज)" when two choices share a name: the tehsil tells them apart. */
+export function placeName(v: Village, lang: Lang, other?: Village): string {
+  const n = villageName(v, lang);
+  return other && villageName(other, lang) === n && v.tehsil ? `${n} (${v.tehsil})` : n;
 }
 
 export function reduce(s: KioskState, e: KioskEvent, ctx: MachineContext): KioskState {
@@ -244,14 +250,14 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
       const choices = s.villageChoices ?? [];
       const n = fold(normalize(text));
       let pick: Village | undefined;
-      if (touched) pick = choices.find((v) => v.en === text);
+      if (touched) pick = text.startsWith("#") ? choices[Number(text.slice(1))] : choices.find((v) => v.en === text);
       // (?=\s|$), not \b: JavaScript's \b does not see Devanagari letters as word characters
       else if (/^(1|ek|एक|pehla|pahla|पहला|पहले|first)(?=\s|$)/.test(n)) pick = choices[0];
       else if (/^(2|do|दो|doosra|dusra|दूसरा|दूसरे|second)(?=\s|$)/.test(n)) pick = choices[1];
       else pick = matchVillage(text, choices).decision === "accept" ? matchVillage(text, choices).best ?? undefined : undefined;
       if (touched && text === "other") return ask(s, { step: "followup", field: "village", villageChoices: [], fields: { ...s.fields, village: "" }, prompt: { id: "ask_village" } });
       if (pick) {
-        const v = s.lang === "hi" ? pick.hi : pick.en;
+        const v = villageName(pick, s.lang);
         return afterReadback({ ...s, fields: { ...s.fields, village: v, district: pick.district }, confidence: { ...s.confidence, village: 1 }, villageChoices: [pick] }, ctx);
       }
       return failAttempt(s);
