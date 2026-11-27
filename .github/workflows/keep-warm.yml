@@ -1,0 +1,17 @@
+# Keeps the free Render service awake while the judges test links (30 Nov to 2 Dec 2026).
+# Set the repository variable PARCHI_LIVE_URL (Settings → Secrets and variables → Actions → Variables).
+name: keep-warm
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    if: vars.PARCHI_LIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping until 3 Dec 2026
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20261202 ]; then echo "Judging window over"; exit 0; fi
+          curl -fsS --max-time 90 "${{ vars.PARCHI_LIVE_URL }}/api/health" || curl -fsS --max-time 90 "${{ vars.PARCHI_LIVE_URL }}/api/health"
