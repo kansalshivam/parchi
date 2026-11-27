@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { kolkataDay } from "./db.js";
 import { sarvamStt, sarvamTts, TtsCache, DailyCap } from "./sarvam.js";
 import { AudioStore, AUDIO_LIMITS } from "./audio.js";
+import { wisprStt, isPcm16Wav16k } from "./wispr.js";
 import type { Draft } from "./service.js";
 import { KEYTERMS } from "../../shared/village-list.js";
 
@@ -22,7 +23,7 @@ function rateLimit(perMinute: number) {
   };
 }
 
-export interface RouteOptions { audio?: AudioStore; draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
+export interface RouteOptions { audio?: AudioStore; wisprKey?: string; draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
 
 export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {}) {
   const r = Router();
@@ -124,6 +125,21 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
       if (!Buffer.isBuffer(audio) || audio.length < 200) throw new AppError("VALIDATION", "Send the recorded audio as the request body.");
       const lang = String(req.query.lang ?? "");
       res.json(await sarvamStt(sarvam, audio, String(req.headers["content-type"] ?? "audio/webm").split(";")[0], lang, keyterms));
+    } catch (e) { next(e); }
+  });
+
+  // Wispr Flow speech-to-text (optional premium). 16 kHz PCM16 WAV in, text out; 501 KEY_NOT_SET without a key.
+  const wisprKey = opts.wisprKey ?? config.wisprKey;
+  const wisprCap = new DailyCap(opts.sarvamDailyCap ?? config.sarvamDailyCap);
+  r.post("/voice/wispr", rateLimit(60), (_req, _res, next) => {
+    if (!wisprKey) return next(new AppError("KEY_NOT_SET", "Wispr key is not set; using browser voice."));
+    if (!wisprCap.take(kolkataDay(Date.now()))) return next(new AppError("RATE_LIMITED", "Today's Wispr limit is used up; using browser voice."));
+    next();
+  }, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "4mb" }), async (req, res, next) => {
+    try {
+      const wav = req.body as Buffer;
+      if (!Buffer.isBuffer(wav) || !isPcm16Wav16k(wav)) throw new AppError("VALIDATION", "Send 16 kHz 16-bit PCM WAV.");
+      res.json(await wisprStt({ key: wisprKey, fetchImpl: opts.fetchImpl }, wav, String(req.query.lang ?? ""), keyterms));
     } catch (e) { next(e); }
   });
 

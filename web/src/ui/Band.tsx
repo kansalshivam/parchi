@@ -15,15 +15,17 @@ export function Band({ hi, en, right }: { hi: string; en?: string; right?: React
 }
 
 /** Which voice the kiosk is using, so a judge or the clerk can see it at a glance. */
-export function ModeBadge({ voice }: { voice?: "browser" | "sarvam" | "test" }) {
+export function ModeBadge({ voice }: { voice?: "browser" | "sarvam" | "wispr" | "test" }) {
   const cfg = useConfig();
   if (!cfg) return null;
   if (voice === "test") return <span className="pill">Test voice</span>;
-  const sarvam = voice ? voice === "sarvam" : cfg.stt === "sarvam";
+  const now = voice ?? cfg.stt;
+  const label = now === "wispr" ? "Wispr Flow आवाज़" : now === "sarvam" ? "Sarvam आवाज़" : cfg.stt !== "browser" ? "Chrome आवाज़ (बैकअप)" : "Chrome आवाज़";
+  const title = now === "wispr" ? "Listening by Wispr Flow (premium, server key set)" : now === "sarvam" ? "Speech by Sarvam (server key set)" : "Speech by the browser: free, no key needed";
   return (
-    <span className="pill" title={sarvam ? "Speech by Sarvam (server key set)" : "Speech by the browser (no key needed)"}>
-      <span className={sarvam ? "dot ok" : "dot"} aria-hidden="true" />
-      {sarvam ? "Sarvam आवाज़" : cfg.stt === "sarvam" ? "Chrome आवाज़ (Sarvam बंद)" : "Chrome आवाज़"}
+    <span className="pill" title={title}>
+      <span className={now !== "browser" ? "dot ok" : "dot"} aria-hidden="true" />
+      {label}
     </span>
   );
 }

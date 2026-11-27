@@ -10,6 +10,8 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
+      - key: WISPR_API_KEY
+        sync: false
       - key: SARVAM_API_KEY
         sync: false # set in the Render dashboard if wanted; never in git
       - key: SEED_DEMO

@@ -80,3 +80,52 @@ test("daily Sarvam cap stops spending", async () => {
     assert.equal((await post("दो")).status, 429);
   } finally { s.close(); }
 });
+
+// Wispr Flow (optional premium STT), with Wispr replaced by a stub.
+function wav16k(samples = 1600) {
+  const b = Buffer.alloc(44 + samples * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + samples * 2, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write("data", 36); b.writeUInt32LE(samples * 2, 40);
+  return b;
+}
+
+test("Wispr: 501 KEY_NOT_SET without a key", async () => {
+  const s = await serve({ wisprKey: "" });
+  try {
+    const r = await fetch(`${s.base}/voice/wispr?lang=hi`, { method: "POST", headers: { "content-type": "audio/wav" }, body: new Uint8Array(wav16k()) });
+    assert.equal(r.status, 501);
+    assert.equal((await r.json()).code, "KEY_NOT_SET");
+  } finally { s.close(); }
+});
+
+test("Wispr: sends base64 16 kHz WAV with bearer key, language and village dictionary; returns text", async () => {
+  let seen: any = null;
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    seen = { url, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) };
+    return new Response(JSON.stringify({ id: "x", text: "मेरा नाम कमला है", detected_language: "hi", total_time: 300, generated_tokens: 5 }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const s = await serve({ wisprKey: "fl-test", fetchImpl });
+  try {
+    const r = await fetch(`${s.base}/voice/wispr?lang=hi`, { method: "POST", headers: { "content-type": "audio/wav" }, body: new Uint8Array(wav16k()) });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { text: "मेरा नाम कमला है", lang: "hi" });
+    assert.equal(seen.url, "https://platform-api.wisprflow.ai/api/v1/dash/api");
+    assert.equal(seen.auth, "Bearer fl-test");
+    assert.deepEqual(seen.body.language, ["hi"]);
+    assert.equal(Buffer.from(seen.body.audio, "base64").toString("ascii", 0, 4), "RIFF");
+    assert.ok(seen.body.context.dictionary_context.includes("Barhaj"));
+    const bad = await fetch(`${s.base}/voice/wispr?lang=hi`, { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(500) });
+    assert.equal(bad.status, 400);
+  } finally { s.close(); }
+});
+
+test("Wispr: upstream error maps to STT_FAILED", async () => {
+  const fetchImpl = (async () => new Response(JSON.stringify({ detail: "Error running inference" }), { status: 500 })) as unknown as typeof fetch;
+  const s = await serve({ wisprKey: "fl-test", fetchImpl });
+  try {
+    const r = await fetch(`${s.base}/voice/wispr`, { method: "POST", headers: { "content-type": "audio/wav" }, body: new Uint8Array(wav16k()) });
+    assert.equal(r.status, 502);
+    assert.equal((await r.json()).code, "STT_FAILED");
+  } finally { s.close(); }
+});

@@ -7,6 +7,7 @@ services:
     ports:
       - "${PARCHI_PORT:-8090}:8090"
     environment:
+      WISPR_API_KEY: "${WISPR_API_KEY:-}"
       SARVAM_API_KEY: "${SARVAM_API_KEY:-}"
       SARVAM_TTS_MODEL: "${SARVAM_TTS_MODEL:-bulbul:v3}"
       SARVAM_TTS_SPEAKER: "${SARVAM_TTS_SPEAKER:-shubh}"

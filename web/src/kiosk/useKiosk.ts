@@ -44,7 +44,7 @@ export interface KioskView {
   /** Stop listening now and use what was heard (speak button while listening). */
   finish: () => void;
   /** Which voice is in use now ("sarvam" falls back to "browser" after any Sarvam failure). */
-  voice: "browser" | "sarvam" | "test";
+  voice: "browser" | "sarvam" | "wispr" | "test";
 }
 
 export function useKiosk(): KioskView {
@@ -59,11 +59,19 @@ export function useKiosk(): KioskView {
   const speaker = useRef<BrowserSpeaker | null>(null);
   const cfg = useConfig();
   const [sarvamDown, setSarvamDown] = useState(false);
-  const useSarvam = !TEST && cfg?.stt === "sarvam" && !sarvamDown;
+  // Free default: the browser's own speech. Optional upgrades when the server has a key: Wispr or Sarvam for
+  // listening, Sarvam for the voice. Any failure falls back to the browser for the rest of the session.
+  const serverStt = !TEST && !sarvamDown && (cfg?.stt === "sarvam" || cfg?.stt === "wispr") ? cfg.stt : null;
+  const useSarvam = serverStt !== null;
+  const useSarvamTts = !TEST && !sarvamDown && cfg?.tts === "sarvam";
   const sarvamL = useRef<SarvamListener | null>(null);
   const sarvamS = useRef<SarvamSpeaker | null>(null);
   const sarvamRef = useRef(useSarvam);
   sarvamRef.current = useSarvam;
+  const ttsRef = useRef(useSarvamTts);
+  ttsRef.current = useSarvamTts;
+  const sttKind = useRef(serverStt);
+  sttKind.current = serverStt;
   const draftId = useRef<string | null>(null);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
@@ -137,10 +145,10 @@ export function useKiosk(): KioskView {
       if (s.step === "intro" && !beepAnnounced.current) { lines.push(say("beep", lang)); beepAnnounced.current = true; }
       for (const l of lines) {
         if (cancelled) return;
-        if (sarvamRef.current) {
+        if (ttsRef.current) {
           sarvamS.current ??= new SarvamSpeaker();
           try { await sarvamS.current.speak(l, lang); continue; }
-          catch { if (cancelled) return; setSarvamDown(true); sarvamRef.current = false; } // browser voice for the rest of the session
+          catch { if (cancelled) return; setSarvamDown(true); sarvamRef.current = false; ttsRef.current = false; } // browser voice for the rest of the session
         }
         await sp.speak(l, lang);
       }
@@ -167,7 +175,9 @@ export function useKiosk(): KioskView {
         if (cancelled) return;
         setListening(true);
         if (!TEST) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
-        const L = sarvamRef.current ? (sarvamL.current ??= new SarvamListener()) : listener.current;
+        const L = sarvamRef.current
+          ? (sarvamL.current ??= sttKind.current === "wispr" ? new SarvamListener("/api/voice/wispr", true) : new SarvamListener())
+          : listener.current;
         L.start(lang, {
           onInterim: setInterim,
           onFinal: (t) => { endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
@@ -194,7 +204,7 @@ export function useKiosk(): KioskView {
 
   const repeat = useCallback(() => { listener.current.stop(); speaker.current?.cancel(); sarvamL.current?.stop(); sarvamS.current?.cancel(); setInterim(""); setNudge((n) => n + 1); }, []);
   const finish = useCallback(() => { listener.current.finish(); sarvamL.current?.finish(); }, []);
-  const voice: KioskView["voice"] = TEST ? "test" : useSarvam ? "sarvam" : "browser";
+  const voice: KioskView["voice"] = TEST ? "test" : serverStt ?? "browser";
 
   return { state, interim, level, speaking, listening, error, dispatch, promptText, repeat, finish, voice };
 }

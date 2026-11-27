@@ -16,7 +16,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 }
 
 export interface PublicConfig {
-  stt: "browser" | "sarvam";
+  stt: "browser" | "sarvam" | "wispr";
   tts: "browser" | "sarvam";
   llm: boolean;
   hospital: { en: string; hi: string; district: string };
