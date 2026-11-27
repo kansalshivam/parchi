@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { reduce, initialState, LISTENING_STEPS, type KioskEvent, type KioskState } from "../../../shared/kiosk-machine";
+import { say, P, type Lang } from "../../../shared/prompts";
+import { departmentById } from "../../../shared/departments";
+import { BrowserListener, BrowserSpeaker, beep, watchLevel, browserSttSupported, type VoiceErrorCode } from "../voice/voice";
+import { api, useEvents } from "../lib/api";
+import { VILLAGES } from "../data/villages";
+
+// Effects around the pure kiosk machine: speak each prompt, then listen; send the draft; wait for the token.
+
+const ctx = { villages: VILLAGES, now: () => Date.now() };
+
+function readbackLines(s: KioskState): string[] {
+  const f = s.fields;
+  const L = s.lang;
+  const lines = [say("readbackIntro", L)];
+  if (f.name) lines.push(L === "hi" ? `नाम, ${f.name}।` : `Name, ${f.name}.`);
+  if (f.age !== null) lines.push(L === "hi" ? `उम्र, ${f.age} साल।` : `Age, ${f.age} years.`);
+  if (f.village) lines.push(L === "hi" ? `गाँव, ${f.village}।` : `Village, ${f.village}.`);
+  if (f.complaint) lines.push(L === "hi" ? `तकलीफ़, ${f.complaint}।` : `Problem, ${f.complaint}.`);
+  lines.push(say("isRight", L));
+  return lines;
+}
+
+export interface KioskView {
+  state: KioskState;
+  interim: string;
+  level: number;
+  speaking: boolean;
+  listening: boolean;
+  error: VoiceErrorCode | null;
+  dispatch: (e: KioskEvent) => void;
+  promptText: string;
+}
+
+export function useKiosk(): KioskView {
+  const [state, rawDispatch] = useReducer((s: KioskState, e: KioskEvent) => reduce(s, e, ctx), undefined, initialState);
+  const [interim, setInterim] = useState("");
+  const [level, setLevel] = useState(0);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState<VoiceErrorCode | null>(browserSttSupported() ? null : "STT_UNSUPPORTED");
+  const listener = useRef(new BrowserListener());
+  const speaker = useRef<BrowserSpeaker | null>(null);
+  const draftId = useRef<string | null>(null);
+  const clientId = useRef<string>("");
+  const beepAnnounced = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const dispatch = useCallback((e: KioskEvent) => {
+    if (e.type === "START") { clientId.current = crypto.randomUUID(); draftId.current = null; beepAnnounced.current = false; setError(browserSttSupported() ? null : "STT_UNSUPPORTED"); }
+    listener.current.stop();
+    speaker.current?.cancel();
+    setInterim("");
+    rawDispatch(e);
+  }, []);
+
+  // live level meter while the kiosk is in use
+  useEffect(() => {
+    if (state.step === "idle") return;
+    let stop = () => {};
+    watchLevel(setLevel).then((s) => (stop = s));
+    return () => stop();
+  }, [state.step === "idle"]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // token assigned by the clerk → speak it
+  useEvents((type, data) => {
+    if (type === "token.assigned" && data.draftId === draftId.current) rawDispatch({ type: "TOKEN", token: data.token, room: data.room });
+  });
+
+  const sendDraft = useCallback(async (s: KioskState) => {
+    const body = {
+      clientId: clientId.current, lang: s.lang, speaker: s.speaker, fields: s.fields, confidence: s.confidence,
+      clerkToAsk: s.clerkToAsk, departmentId: s.departmentId, transcript: s.transcript, startedAt: s.startedAt, finishedAt: s.finishedAt ?? Date.now(),
+    };
+    const d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
+    draftId.current = d.id;
+    return d;
+  }, []);
+
+  // the turn: whenever the step or prompt changes, speak and (maybe) listen
+  const turnKey = `${state.step}|${state.prompt.id}|${JSON.stringify(state.prompt.vars ?? {})}|${state.attempts}|${state.silences}|${state.fields.name}|${state.fields.age}|${state.fields.village}`;
+  useEffect(() => {
+    const s = stateRef.current;
+    if (s.step === "idle") return;
+    let cancelled = false;
+    speaker.current ??= new BrowserSpeaker();
+    const sp = speaker.current;
+    const lang: Lang = s.lang;
+
+    (async () => {
+      setSpeaking(true);
+      let lines: string[];
+      if (s.step === "readback" && s.prompt.id === "isRight") lines = readbackLines(s);
+      else if (s.step === "department") lines = [say("department", lang, { dept: lang === "hi" ? departmentById(s.departmentId!).hi : departmentById(s.departmentId!).en })];
+      else if (s.step === "emergency") lines = [say("emergency", lang), say("emergency", lang)];
+      else lines = [say(s.prompt.id, lang, s.prompt.vars)];
+      if (s.step === "intro" && !beepAnnounced.current) { lines.push(say("beep", lang)); beepAnnounced.current = true; }
+      for (const l of lines) { if (cancelled) return; await sp.speak(l, lang); }
+      setSpeaking(false);
+      if (cancelled) return;
+
+      if (s.prompt.id === "clerkWillAsk" || s.step === "department") return rawDispatch({ type: "PROMPT_DONE" });
+
+      if (s.step === "sending") {
+        try { await sendDraft(s); if (!cancelled) rawDispatch({ type: "SENT" }); } catch { if (!cancelled) rawDispatch({ type: "HELP" }); }
+        return;
+      }
+      if (s.step === "emergency" || s.step === "help") { try { await sendDraft(s); } catch { /* the clerk is told on screen */ } }
+      if (["done", "declined", "emergency", "help"].includes(s.step)) {
+        setTimeout(() => { if (!cancelled && stateRef.current.step === s.step) dispatch({ type: "RESET" }); }, s.step === "emergency" ? 60_000 : 20_000);
+        return;
+      }
+
+      if (LISTENING_STEPS.includes(s.step) && browserSttSupported()) {
+        beep();
+        await new Promise((r) => setTimeout(r, 250));
+        if (cancelled) return;
+        setListening(true);
+        listener.current.start(lang, {
+          onInterim: setInterim,
+          onFinal: (t) => { setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
+          onSilence: () => { setListening(false); setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000); },
+          onError: (code) => { setListening(false); setError(code); },
+        });
+      }
+    })();
+    return () => { cancelled = true; listener.current.stop(); setListening(false); };
+  }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const promptText = state.step === "idle" ? "" : say(state.prompt.id in P ? state.prompt.id : "welcome", state.lang, {
+    ...state.prompt.vars,
+    dept: state.departmentId ? (state.lang === "hi" ? departmentById(state.departmentId).hi : departmentById(state.departmentId).en) : "",
+  });
+
+  return { state, interim, level, speaking, listening, error, dispatch, promptText };
+}

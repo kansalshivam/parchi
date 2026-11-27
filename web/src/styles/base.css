@@ -1,0 +1,28 @@
+/* Base styles shared by all Parchi screens (design/DESIGN.md). Colours only from tokens. */
+* { box-sizing: border-box; margin: 0; }
+html, body, #root { min-height: 100%; }
+body { background: var(--hall); color: var(--text); font-family: var(--font-ui); font-size: var(--t2); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--selection); }
+:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--hall), 0 0 0 8px var(--brand-green-deep); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-base) var(--ease-out); }
+button:active { transform: scale(0.97); }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+.num { font-variant-numeric: tabular-nums; }
+svg { flex: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  button { transition: background-color var(--dur-base) linear; }
+  button:active { transform: none; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* shared header band */
+.band { background: var(--brand-green); color: var(--on-primary); padding: 18px 44px; display: flex; align-items: center; gap: 20px; }
+.band .seal { width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--on-brand-line); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; font-size: var(--t2); }
+.band h1 { font-family: var(--font-display); font-size: var(--t3); font-weight: 700; line-height: 1.1; }
+.band h1 span { display: block; font-family: var(--font-ui); font-size: var(--t1); font-weight: 500; margin-top: 2px; }
+.band .right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--on-brand-line); background: var(--brand-green-deep); color: var(--on-primary); font-size: var(--t1); font-weight: 600; padding: 8px 18px; min-height: 48px; border-radius: 999px; text-decoration: none; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sign-yellow); }
+.dot.ok { background: var(--success-subtle); }
