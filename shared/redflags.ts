@@ -30,11 +30,11 @@ const PREPARED = RULES.map((r) => ({ ...r, prepared: r.phrases.map((p) => fold(n
 const MAX_GAP = 2; // "सीने में बहुत तेज़ दर्द": up to two filler words may sit between the words of a phrase
 
 /** Find phrase words in order, allowing small gaps that hold no negation. Returns the index after the match. */
-function matchAt(words: string[], phrase: string[], start: number): number {
+function matchAt(words: string[], phrase: string[], start: number, maxGap: number): number {
   let i = start;
   for (let k = 1; k < phrase.length; k++) {
     let found = -1;
-    for (let j = i + 1; j <= Math.min(words.length - 1, i + 1 + MAX_GAP); j++) {
+    for (let j = i + 1; j <= Math.min(words.length - 1, i + 1 + maxGap); j++) {
       if (words[j] === phrase[k]) { found = j; break; }
       if (NEGATION.has(words[j])) break; // "सीने में नहीं, पेट में दर्द" is not chest pain
     }
@@ -51,7 +51,8 @@ export function redFlags(text: string): RedFlag | null {
       const phrase = r.prepared[i].split(" ").filter(Boolean);
       for (let w = 0; w < words.length; w++) {
         if (words[w] !== phrase[0]) continue;
-        const end = matchAt(words, phrase, w);
+        // "सांस नहीं" holds its own negation: it must be said word for word, or "सांस फूलना नहीं" (no breathlessness) would fire
+        const end = matchAt(words, phrase, w, INTRINSIC_NEG.test(r.phrases[i]) ? 0 : MAX_GAP);
         if (end < 0) continue;
         const after = words.slice(end, end + 2);
         const negated = !INTRINSIC_NEG.test(r.phrases[i]) && after.some((x) => NEGATION.has(x));
