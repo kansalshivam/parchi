@@ -1,0 +1,24 @@
+// Runtime configuration. Every value has a safe default so the app starts with no .env at all.
+export const config = {
+  port: Number(process.env.PORT ?? 8090),
+  dataDir: process.env.DATA_DIR ?? "data",
+  sarvamKey: (process.env.SARVAM_API_KEY ?? "").trim(),
+  hospital: {
+    en: process.env.HOSPITAL_NAME ?? "District Hospital, Deoria",
+    hi: process.env.HOSPITAL_NAME_HI ?? "जिला अस्पताल, देवरिया",
+    district: process.env.HOSPITAL_DISTRICT ?? "Deoria",
+  },
+  /** Asia/Kolkata calendar day, used for daily token numbering (D-08). */
+  timeZone: "Asia/Kolkata",
+};
+
+/** What the browser is allowed to know about the server's modes. Never includes secrets. */
+export function publicConfig() {
+  const sarvam = config.sarvamKey.length > 0;
+  return {
+    stt: sarvam ? "sarvam" : "browser",
+    tts: sarvam ? "sarvam" : "browser",
+    llm: sarvam,
+    hospital: config.hospital,
+  } as const;
+}

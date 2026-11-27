@@ -1,0 +1,18 @@
+# Start Parchi with one command:  docker compose up --build
+# Then open http://localhost:8090 in Chrome. No keys are needed.
+services:
+  parchi:
+    build: .
+    image: parchi:local
+    ports:
+      - "${PARCHI_PORT:-8090}:8090"
+    environment:
+      SARVAM_API_KEY: "${SARVAM_API_KEY:-}"
+      HOSPITAL_NAME: "${HOSPITAL_NAME:-District Hospital, Deoria}"
+      HOSPITAL_NAME_HI: "${HOSPITAL_NAME_HI:-जिला अस्पताल, देवरिया}"
+    volumes:
+      - parchi-data:/data
+    restart: unless-stopped
+
+volumes:
+  parchi-data:
