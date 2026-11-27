@@ -15,14 +15,15 @@ export function Band({ hi, en, right }: { hi: string; en?: string; right?: React
 }
 
 /** Which voice the kiosk is using, so a judge or the clerk can see it at a glance. */
-export function ModeBadge() {
+export function ModeBadge({ voice }: { voice?: "browser" | "sarvam" | "test" }) {
   const cfg = useConfig();
   if (!cfg) return null;
-  const sarvam = cfg.stt === "sarvam";
+  if (voice === "test") return <span className="pill">Test voice</span>;
+  const sarvam = voice ? voice === "sarvam" : cfg.stt === "sarvam";
   return (
     <span className="pill" title={sarvam ? "Speech by Sarvam (server key set)" : "Speech by the browser (no key needed)"}>
       <span className={sarvam ? "dot ok" : "dot"} aria-hidden="true" />
-      {sarvam ? "Sarvam आवाज़" : "Chrome आवाज़"}
+      {sarvam ? "Sarvam आवाज़" : cfg.stt === "sarvam" ? "Chrome आवाज़ (Sarvam बंद)" : "Chrome आवाज़"}
     </span>
   );
 }

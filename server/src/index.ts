@@ -7,7 +7,7 @@ import { errorHandler } from "./errors.js";
 import { openDb, type DB } from "./db.js";
 import { Registry } from "./service.js";
 import { EventHub } from "./events.js";
-import { apiRoutes } from "./routes.js";
+import { apiRoutes, type RouteOptions } from "./routes.js";
 import { seedDemo } from "./seed.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +16,7 @@ const webDir = [path.resolve(here, "../../dist/web"), path.resolve(here, "../../
   fs.existsSync(path.join(p, "index.html")),
 );
 
-export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")), opts: { draftsPerMinute?: number; seed?: boolean } = {}) {
+export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")), opts: RouteOptions & { seed?: boolean } = {}) {
   const app = express();
   app.locals.db = db;
   app.disable("x-powered-by");

@@ -4,6 +4,11 @@ export const config = {
   port: process.argv.includes("--dev") ? 8090 : Number(process.env.PORT ?? 8090),
   dataDir: process.env.DATA_DIR ?? "data",
   sarvamKey: (process.env.SARVAM_API_KEY ?? "").trim(),
+  /** bulbul:v3 + "shubh" is the documented default pair; a speaker from another model gives a 400 */
+  sarvamTtsModel: process.env.SARVAM_TTS_MODEL ?? "bulbul:v3",
+  sarvamTtsSpeaker: process.env.SARVAM_TTS_SPEAKER ?? "shubh",
+  /** Sarvam calls per day across the server (₹100 free credit guard) */
+  sarvamDailyCap: Number(process.env.SARVAM_DAILY_CAP ?? 1500),
   /** registrations per minute per device (threat model: flooding); a real kiosk needs ~2 */
   draftsPerMinute: Number(process.env.DRAFTS_PER_MINUTE ?? 30),
   hospital: {

@@ -202,3 +202,103 @@ export class FakeSpeaker implements Speaker {
 }
 
 export const testMode = () => typeof location !== "undefined" && new URLSearchParams(location.search).has("test");
+
+// ---------------------------------------------------------------- Sarvam (server proxy, T040)
+/**
+ * Records one answer with MediaRecorder and sends it to /api/voice/stt (Saaras v4, codemix).
+ * End of speech comes from the live input level: speech starts above ~0.08, ends after 1.2 s below ~0.04.
+ */
+export class SarvamListener implements Listener {
+  private stopFn: (() => void) | null = null;
+  private finishFn: (() => void) | null = null;
+
+  start(lang: Lang, h: ListenHandlers) {
+    this.stop();
+    let cancelled = false;
+    this.stopFn = () => { cancelled = true; };
+    (async () => {
+      let stream: MediaStream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+      catch { return h.onError("MIC_DENIED"); }
+      if (cancelled) return stream.getTracks().forEach((t) => t.stop());
+      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const c = ctx();
+      const src = c.createMediaStreamSource(stream);
+      const an = c.createAnalyser();
+      an.fftSize = 512;
+      src.connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const t0 = performance.now();
+      let spokeAt = 0, quietSince = 0, raf = 0, ended = false;
+      const end = (send: boolean) => {
+        if (ended) return;
+        ended = true;
+        cancelAnimationFrame(raf);
+        rec.onstop = async () => {
+          src.disconnect();
+          stream.getTracks().forEach((t) => t.stop());
+          if (cancelled || !send) return;
+          if (!spokeAt) return h.onSilence();
+          h.onInterim?.("…");
+          try {
+            const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+            const res = await fetch(`/api/voice/stt?lang=${lang}`, { method: "POST", headers: { "content-type": blob.type }, body: blob });
+            if (cancelled) return;
+            if (!res.ok) return h.onError("STT_FAILED");
+            const { text } = (await res.json()) as { text: string };
+            if (text) h.onFinal(text); else h.onSilence();
+          } catch { if (!cancelled) h.onError("STT_FAILED"); }
+        };
+        try { rec.stop(); } catch { /* already stopped */ }
+      };
+      this.stopFn = () => { cancelled = true; end(false); };
+      this.finishFn = () => end(true);
+      rec.start(250);
+      const tick = () => {
+        an.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += ((v - 128) / 128) ** 2;
+        const level = Math.min(1, Math.sqrt(sum / buf.length) * 4);
+        const now = performance.now();
+        if (level > 0.08) { spokeAt ||= now; quietSince = 0; }
+        else if (spokeAt && level < 0.04) quietSince ||= now;
+        if (!spokeAt && now - t0 > 7000) return end(true); // nothing said
+        if (spokeAt && quietSince && now - quietSince > 1200) return end(true); // finished speaking
+        if (now - t0 > 15000) return end(true); // REST clips stay well under 30 s
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    })();
+  }
+
+  finish() { this.finishFn?.(); }
+
+  stop() { this.stopFn?.(); this.stopFn = null; this.finishFn = null; }
+}
+
+/** Speaks through /api/voice/tts (Bulbul). Throws on any failure so the caller can fall back to browser voice. */
+export class SarvamSpeaker implements Speaker {
+  private audio: HTMLAudioElement | null = null;
+  private cancelled = false;
+
+  async speak(text: string, lang: Lang) {
+    this.cancelled = false;
+    const res = await fetch("/api/voice/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang }) });
+    if (!res.ok) throw new Error(`tts ${res.status}`);
+    const { audio } = (await res.json()) as { audio: string };
+    if (this.cancelled) return;
+    await new Promise<void>((resolve, reject) => {
+      const a = new Audio(`data:audio/wav;base64,${audio}`);
+      this.audio = a;
+      a.onended = () => resolve();
+      a.onerror = () => reject(new Error("playback"));
+      a.play().catch(reject);
+      setTimeout(resolve, 20_000);
+    });
+  }
+
+  cancel() { this.cancelled = true; this.audio?.pause(); this.audio = null; }
+}

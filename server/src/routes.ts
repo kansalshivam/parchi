@@ -1,8 +1,11 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import express, { Router, type Request, type Response, type NextFunction } from "express";
 import { Registry } from "./service.js";
 import { EventHub } from "./events.js";
 import { AppError } from "./errors.js";
 import { config } from "./config.js";
+import { kolkataDay } from "./db.js";
+import { sarvamStt, sarvamTts, TtsCache, DailyCap } from "./sarvam.js";
+import { VILLAGES } from "../../shared/village-list.js";
 
 /** Small fixed-window rate limiter per client IP (threat model: DoS / credit burn). */
 function rateLimit(perMinute: number) {
@@ -17,7 +20,9 @@ function rateLimit(perMinute: number) {
   };
 }
 
-export function apiRoutes(reg: Registry, hub: EventHub, opts: { draftsPerMinute?: number } = {}) {
+export interface RouteOptions { draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
+
+export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {}) {
   const r = Router();
   const broadcastQueue = () => {
     hub.emit("queue.updated", reg.queue());
@@ -71,9 +76,41 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: { draftsPerMinute?
 
   r.get("/stats", (_req, res) => res.json(reg.stats()));
 
-  // Sarvam proxies arrive in T040; without a key they answer KEY_NOT_SET so the kiosk stays on browser voice.
-  r.post("/voice/stt", (_req, _res, next) => next(config.sarvamKey ? new AppError("INTERNAL", "Not ready yet.") : new AppError("KEY_NOT_SET", "Sarvam key is not set; using browser voice.")));
-  r.post("/voice/tts", (_req, _res, next) => next(config.sarvamKey ? new AppError("INTERNAL", "Not ready yet.") : new AppError("KEY_NOT_SET", "Sarvam key is not set; using browser voice.")));
+  // Sarvam voice (T040). Without a key both routes answer 501 KEY_NOT_SET and the kiosk stays on browser voice.
+  const key = opts.sarvamKey ?? config.sarvamKey;
+  const sarvam = { key, ttsModel: config.sarvamTtsModel, ttsSpeaker: config.sarvamTtsSpeaker, fetchImpl: opts.fetchImpl };
+  const cache = new TtsCache();
+  const cap = new DailyCap(opts.sarvamDailyCap ?? config.sarvamDailyCap);
+  const needKey = (_req: Request, _res: Response, next: NextFunction) => {
+    if (!key) return next(new AppError("KEY_NOT_SET", "Sarvam key is not set; using browser voice."));
+    if (!cap.take(kolkataDay(Date.now()))) return next(new AppError("RATE_LIMITED", "Today's Sarvam limit is used up; using browser voice."));
+    next();
+  };
+  const keyterms = VILLAGES.flatMap((v) => [v.en, v.hi]);
+
+  r.post("/voice/stt", rateLimit(60), needKey, express.raw({ type: ["audio/*", "application/octet-stream"], limit: "2mb" }), async (req, res, next) => {
+    try {
+      const audio = req.body as Buffer;
+      if (!Buffer.isBuffer(audio) || audio.length < 200) throw new AppError("VALIDATION", "Send the recorded audio as the request body.");
+      const lang = String(req.query.lang ?? "");
+      res.json(await sarvamStt(sarvam, audio, String(req.headers["content-type"] ?? "audio/webm").split(";")[0], lang, keyterms));
+    } catch (e) { next(e); }
+  });
+
+  r.post("/voice/tts", rateLimit(120), async (req, res, next) => {
+    try {
+      const text = String(req.body?.text ?? "").trim();
+      const lang = req.body?.lang === "en" ? "en" : "hi";
+      if (!text || text.length > 600) throw new AppError("VALIDATION", "Text must be 1 to 600 characters.");
+      const k = `${lang}|${text}`;
+      const hit = cache.get(k);
+      if (hit) return res.json({ audio: hit, cached: true });
+      await new Promise<void>((ok, bad) => needKey(req, res, (e?: unknown) => (e ? bad(e) : ok())));
+      const audio = await sarvamTts(sarvam, text, lang);
+      cache.set(k, audio);
+      res.json({ audio, cached: false });
+    } catch (e) { next(e); }
+  });
 
   r.use((_req, _res, next) => next(new AppError("NOT_FOUND", "No such API route.")));
   return r;

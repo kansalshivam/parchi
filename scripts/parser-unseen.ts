@@ -10,7 +10,7 @@
 // Scoring: name/village/district/age/gender/phone exact; duration exact; complaint = the expected words appear in it.
 import { parseRegistration, type Fields } from "../shared/parser.js";
 import type { Village } from "../shared/villages.js";
-import { VILLAGES } from "../web/src/data/villages.js";
+import { VILLAGES } from "../shared/village-list.js";
 
 type Want = Partial<Fields> & { speaker?: "self" | "family" };
 export const UNSEEN: Array<[string, Want]> = [

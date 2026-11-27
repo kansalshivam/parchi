@@ -187,7 +187,7 @@ export default function Kiosk() {
       <I.Globe size={22} />{L === "hi" ? "English" : "हिंदी"}
     </button>
   );
-  const band = <Band hi="ओपीडी पर्ची, बोलकर" en="OPD registration by voice" right={<><ModeBadge />{langToggle}</>} />;
+  const band = <Band hi="ओपीडी पर्ची, बोलकर" en="OPD registration by voice" right={<><ModeBadge voice={v.voice} />{langToggle}</>} />;
   const typed = (f: Partial<Fields>) => { setPanel("none"); v.dispatch({ type: "TYPED", fields: f }); };
 
   if (panel === "type") return <main className="kiosk">{band}<TypeForm s={s} onDone={typed} onClose={() => setPanel("none")} /></main>;
