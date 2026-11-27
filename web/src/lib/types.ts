@@ -23,6 +23,9 @@ export interface Draft {
   room: string | null;
   /** spoken answers the clerk can replay (audio held in server memory only) */
   audioClips: number;
+  consentAt: number | null;
+  /** the kiosk could not understand and called the clerk (K13) */
+  helpRequested: boolean;
 }
 
 export interface Encounter {
@@ -45,6 +48,7 @@ export interface Stats {
   registrations: number;
   emergencies: number;
   medianKioskSeconds: number | null;
+  counterBaselineSeconds: number | null;
   clerkToAskRate: number;
   languages: Record<string, number>;
   byDepartment: Array<{ departmentId: string; en: string; hi: string; waiting: number; registered: number }>;

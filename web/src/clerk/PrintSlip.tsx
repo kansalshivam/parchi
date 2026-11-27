@@ -11,11 +11,13 @@ export function PrintSlip({ e, hospital }: { e: Encounter; hospital: { en: strin
     QRCode.toString(`PARCHI|${e.day}|${e.token}|${e.departmentId}`, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).then(setQr);
   }, [e.day, e.token, e.departmentId]);
   const p = e.patient.patient;
+  // Registration no.: day + token, unique per hospital and the same on every reprint (PRD C3)
+  const regNo = `OPD-${e.day.replaceAll("-", "")}-${String(e.token).padStart(4, "0")}`;
   const when = new Date(e.verifiedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
     <div className="print-slip" aria-hidden="true">
       <header><b>{hospital.hi}</b><span>{hospital.en} · OPD</span></header>
-      <div className="ps-token"><span>टोकन / Token</span><b className="num">{e.token}</b></div>
+      <div className="ps-token"><span>टोकन / Token<small className="num">पंजीकरण / Reg. no. {regNo}</small></span><b className="num">{e.token}</b></div>
       <div className="ps-room">कमरा / Room <b className="num">{e.room}</b> · {e.department.hi} / {e.department.en}</div>
       <dl>
         <dt>नाम / Name</dt><dd>{p.name}</dd>

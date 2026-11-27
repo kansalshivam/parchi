@@ -158,3 +158,8 @@ test("phone said in the sentence can be corrected by voice", () => {
   assert.equal(s.fields.phone, "9839012346");
   assert.equal(s.fields.name, "कमला देवी");
 });
+
+test("consent time is recorded when the patient agrees", () => {
+  const s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ")]);
+  assert.equal(s.consentAt, 1000);
+});

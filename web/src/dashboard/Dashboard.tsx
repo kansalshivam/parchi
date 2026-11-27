@@ -42,7 +42,7 @@ export default function Dashboard() {
 
         <section className="tiles4" aria-label="Today in numbers">
           <div className="stat"><span>Registrations</span><b className="num">{st?.registrations ?? "—"}</b><small>through the kiosk today</small></div>
-          <div className="stat"><span>Median time at kiosk</span><b className="num">{secs(st?.medianKioskSeconds ?? null)}</b><small>start to details sent</small></div>
+          <div className="stat"><span>Median time at kiosk</span><b className="num">{secs(st?.medianKioskSeconds ?? null)}</b><small>{st?.counterBaselineSeconds ? `counter: ${secs(st.counterBaselineSeconds)} (hospital's own measure)` : "counter time: not measured yet"}</small></div>
           <div className="stat warn"><span>Sent to Emergency</span><b className="num">{st?.emergencies ?? "—"}</b><small>danger sign heard, rule-based</small></div>
           <div className="stat"><span>Clerk had to ask</span><b className="num">{st ? pct(st.clerkToAskRate) : "—"}</b><small>at least one field not understood</small></div>
         </section>

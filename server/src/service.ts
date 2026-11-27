@@ -4,6 +4,7 @@ import { AppError } from "./errors.js";
 import { redFlags } from "../../shared/redflags.js";
 import { suggestDepartment } from "../../shared/routing.js";
 import { departmentById, DEPARTMENTS } from "../../shared/departments.js";
+import { config } from "./config.js";
 import type { Fields } from "../../shared/parser.js";
 
 // Business rules for drafts, tokens and the queue. The server never trusts the kiosk (D-07, threat model):
@@ -21,6 +22,10 @@ export interface DraftInput {
   startedAt?: number;
   finishedAt?: number;
   demo?: boolean;
+  /** when the patient said yes to the consent line (C-01); typed forms count as consent at submit */
+  consentAt?: number;
+  /** the kiosk gave up and called the clerk (K13) */
+  helpRequested?: boolean;
 }
 
 const LIMITS = { name: 80, village: 80, district: 60, complaint: 300, duration: 40 } as const;
@@ -58,6 +63,7 @@ export function rowToDraft(r: any) {
     fields: JSON.parse(r.fields_json), confidence: JSON.parse(r.confidence_json), clerkToAsk: JSON.parse(r.clerk_to_ask_json),
     departmentId: r.department_id, redFlag: r.red_flag ? JSON.parse(r.red_flag) : null, transcript: JSON.parse(r.transcript_json),
     rejectReason: r.reject_reason, startedAt: r.started_at, finishedAt: r.finished_at, createdAt: r.created_at, demo: !!r.demo,
+    consentAt: r.consent_at ?? null, helpRequested: !!r.help_requested,
     token: r.token ?? null, room: r.department_id ? departmentById(r.department_id).room : null,
   };
 }
@@ -80,12 +86,13 @@ export class Registry {
     const id = randomUUID();
     const now = Date.now();
     this.db.prepare(
-      `INSERT INTO drafts (id, client_id, status, lang, speaker, fields_json, confidence_json, clerk_to_ask_json, department_id, red_flag, transcript_json, started_at, finished_at, created_at, demo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO drafts (id, client_id, status, lang, speaker, fields_json, confidence_json, clerk_to_ask_json, department_id, red_flag, transcript_json, started_at, finished_at, created_at, demo, consent_at, help_requested)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id, input.clientId, flag ? "emergency" : "pending", str(input.lang, 10, "Language") || "hi", input.speaker === "family" ? "family" : "self",
       JSON.stringify(fields), JSON.stringify(input.confidence ?? {}), JSON.stringify((input.clerkToAsk ?? []).slice(0, 10)),
       dept, flag ? JSON.stringify(flag) : null, JSON.stringify(transcript), input.startedAt ?? null, input.finishedAt ?? now, now, input.demo ? 1 : 0,
+      Number.isFinite(input.consentAt) ? Number(input.consentAt) : null, input.helpRequested ? 1 : 0,
     );
     return { draft: this.get(id), created: true };
   }
@@ -101,10 +108,10 @@ export class Registry {
     return rowToDraft({ ...r, token: e?.token ?? null });
   }
 
-  /** Drafts the clerk should see: emergencies first, then oldest pending. */
+  /** Drafts the clerk should see: emergencies first, then patients who asked for the clerk, then oldest pending. */
   openDrafts(): Draft[] {
     const rows = this.db.prepare(
-      "SELECT * FROM drafts WHERE status IN ('pending','emergency') ORDER BY CASE status WHEN 'emergency' THEN 0 ELSE 1 END, created_at",
+      "SELECT * FROM drafts WHERE status IN ('pending','emergency') ORDER BY CASE WHEN status = 'emergency' THEN 0 WHEN help_requested = 1 THEN 1 ELSE 2 END, created_at",
     ).all();
     return rows.map((r) => this.withToken(r));
   }
@@ -201,7 +208,7 @@ export class Registry {
       ? { departmentId: busiest.departmentId, ratio: Math.round((busiest.waiting / avgWaiting) * 10) / 10 } : null;
     return {
       day, registrations: drafts.length, emergencies: drafts.filter((d) => d.status === "emergency" || d.red_flag).length,
-      medianKioskSeconds: median, clerkToAskRate: drafts.length ? clerkToAsk / drafts.length : 0, languages: langs, byDepartment: byDept, suggestion,
+      medianKioskSeconds: median, counterBaselineSeconds: config.counterBaselineSeconds, clerkToAskRate: drafts.length ? clerkToAsk / drafts.length : 0, languages: langs, byDepartment: byDept, suggestion,
     };
   }
 }

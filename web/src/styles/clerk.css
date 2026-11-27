@@ -80,6 +80,7 @@
   .print-slip header span { font-size: 9pt; }
   .ps-token { display: flex; align-items: baseline; justify-content: space-between; margin-top: 2mm; }
   .ps-token b { font-family: var(--font-display); font-size: 44pt; line-height: 1; }
+  .ps-token small { display: block; font-size: 8.5pt; }
   .ps-room { font-size: 12pt; font-weight: 700; border-bottom: 1px dashed #000; padding-bottom: 2mm; } /* // ui-scan-ignore: raw_colour_literal -- print */
   .print-slip dl { display: grid; grid-template-columns: auto 1fr; gap: 1mm 3mm; margin: 2mm 0; }
   .print-slip dt { font-size: 9pt; }
@@ -97,3 +98,5 @@
 .rooms[open] summary { margin-bottom: 4px; }
 .heard-log .replay { margin-top: 8px; }
 .muted-note { font-size: var(--t1); color: var(--text-muted); margin-top: 6px; }
+.item.helpme { border-color: var(--signal); background: var(--signal-subtle); }
+.item.helpme small { color: var(--signal-text); font-weight: 600; }

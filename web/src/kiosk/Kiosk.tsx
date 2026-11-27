@@ -161,11 +161,18 @@ function Dock({ v, onType, onAbha }: { v: KioskView; onType: () => void; onAbha:
           {bars.map((w, i) => <i key={i} style={{ height: `${10 + Math.round((listening ? v.level : 0) * 54 * w)}px` }} />)}
         </span>
       </button>
-      <button type="button" className="help" onClick={() => v.dispatch({ type: "HELP" })}>
-        <I.Clerk size={40} />{t(L, "क्लर्क जी", "Clerk")}<span className="e" lang={L === "hi" ? "en" : "hi"}>{t(L, "Ask the clerk", "क्लर्क जी")}</span>
-      </button>
+      <HelpButton lang={L} onHelp={() => v.dispatch({ type: "HELP" })} />
       <FastPaths lang={L} onType={onType} onAbha={onAbha} />
     </div>
+  );
+}
+
+/** "Clerk ji" help: the same bottom-right place on every kiosk screen (PRD K1). */
+function HelpButton({ lang: L, onHelp }: { lang: Lang; onHelp: () => void }) {
+  return (
+    <button type="button" className="help" onClick={onHelp}>
+      <I.Clerk size={40} />{t(L, "क्लर्क जी", "Clerk")}<span className="e" lang={L === "hi" ? "en" : "hi"}>{t(L, "Ask the clerk", "क्लर्क जी")}</span>
+    </button>
   );
 }
 
@@ -211,7 +218,10 @@ export default function Kiosk() {
             <p className="en" lang="en">Touch to start, then speak. Hindi or English.</p>
             {v.error === "STT_UNSUPPORTED" && <p className="heard" role="alert"><I.Alert size={22} />{ERRORS.STT_UNSUPPORTED.hi}</p>}
           </section>
-          <div className="dock idle"><FastPaths lang="hi" onType={() => setPanel("type")} onAbha={() => setPanel("abha")} /></div>
+          <div className="dock idle with-help">
+            <FastPaths lang="hi" onType={() => setPanel("type")} onAbha={() => setPanel("abha")} />
+            <HelpButton lang="hi" onHelp={() => v.dispatch({ type: "HELP" })} />
+          </div>
         </main>
       );
     case "emergency":
@@ -259,7 +269,10 @@ export default function Kiosk() {
             </div>
             <Slip s={s} stamped />
           </section>
-          <div className="dock idle"><button type="button" className="btn primary wide" onClick={() => v.dispatch({ type: "RESET" })}>{t(L, "धन्यवाद, नया मरीज़", "Thank you, next patient")}</button></div>
+          <div className="dock idle with-help">
+            <button type="button" className="btn primary wide" onClick={() => v.dispatch({ type: "RESET" })}>{t(L, "धन्यवाद, नया मरीज़", "Thank you, next patient")}</button>
+            <HelpButton lang={L} onHelp={() => v.dispatch({ type: "HELP" })} />
+          </div>
         </main>
       );
     }

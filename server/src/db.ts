@@ -56,9 +56,22 @@ export function openDb(file: string): DB {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
-  db.exec("PRAGMA user_version = 1;");
+  migrate(db);
   seedDepartments(db);
   return db;
+}
+
+/** Numbered, additive migrations (user_version). v2: consent time (C-01) and "asked for the clerk" (K13). */
+function migrate(db: DB) {
+  let v = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (v < 1) v = 1;
+  if (v < 2) {
+    const cols = (db.prepare("PRAGMA table_info(drafts)").all() as Array<{ name: string }>).map((c) => c.name);
+    if (!cols.includes("consent_at")) db.exec("ALTER TABLE drafts ADD COLUMN consent_at INTEGER");
+    if (!cols.includes("help_requested")) db.exec("ALTER TABLE drafts ADD COLUMN help_requested INTEGER NOT NULL DEFAULT 0");
+    v = 2;
+  }
+  db.exec(`PRAGMA user_version = ${v};`);
 }
 
 function seedDepartments(db: DB) {

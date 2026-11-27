@@ -214,10 +214,10 @@ export default function Clerk() {
               const asks = ROWS.filter((r) => needsCheck(d, r.k)).length;
               return (
                 <li key={d.id}>
-                  <button type="button" className={`item${d.id === sel ? " sel" : ""}${d.redFlag ? " urgent" : ""}`} onClick={() => { setSel(d.id); setPrinted(null); focusEditor(); }} aria-current={d.id === sel}>
+                  <button type="button" className={`item${d.id === sel ? " sel" : ""}${d.redFlag ? " urgent" : d.helpRequested ? " helpme" : ""}`} onClick={() => { setSel(d.id); setPrinted(null); focusEditor(); }} aria-current={d.id === sel}>
                     <b>{d.redFlag && <I.Alert size={18} />}{d.fields.name || "Name not heard"}</b>
                     <span>{[d.fields.age !== null ? `${d.fields.age}y` : "", d.fields.village].filter(Boolean).join(" · ") || "—"}</span>
-                    <small>{d.redFlag ? d.redFlag.label.en : asks ? `${asks} to check` : "all clear"} · {since(d.createdAt)}</small>
+                    <small>{d.redFlag ? d.redFlag.label.en : d.helpRequested ? "Asked for the clerk: go to the kiosk" : asks ? `${asks} to check` : "all clear"} · {since(d.createdAt)}</small>
                   </button>
                 </li>
               );

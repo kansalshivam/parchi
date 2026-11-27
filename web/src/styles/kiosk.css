@@ -153,3 +153,7 @@
   .key { min-height: 56px; min-width: 48px; } .keys.letters .key { max-width: 72px; }
   .numentry { margin-top: 10px; } .numshow { padding: 8px; }
 }
+.dock.idle.with-help { grid-template-columns: 1fr 196px; align-items: stretch; }
+.dock.idle.with-help .fast { grid-column: 1; }
+.dock.idle.with-help .btn.wide { height: 100%; }
+@media (orientation: landscape) and (max-height: 900px) { .dock.idle.with-help { grid-template-columns: 1fr 150px; } }

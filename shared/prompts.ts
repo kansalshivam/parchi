@@ -6,7 +6,7 @@ type Line = { hi: string; en: string };
 
 export const P = {
   welcome: { hi: "नमस्ते जी। पर्ची बनवाने के लिए बोलिए बटन दबाइए।", en: "Namaste. Press Speak to make your OPD slip." },
-  chooseLang: { hi: "आप किस भाषा में बात करेंगे? हिंदी या अंग्रेज़ी?", en: "Which language? Hindi or English?" },
+  chooseLang: { hi: "नमस्ते जी। आप किस भाषा में बात करेंगे? हिंदी या अंग्रेज़ी?", en: "Namaste. Which language? Hindi or English?" },
   consent: { hi: "आपकी जानकारी सिर्फ़ पर्ची बनाने के लिए ली जाएगी। ठीक है?", en: "Your details are used only to make your slip. Is that okay?" },
   consentNo: { hi: "कोई बात नहीं। क्लर्क जी काउंटर पर मदद करेंगे।", en: "No problem. The clerk will help you at the counter." },
   danger: { hi: "क्या कोई बहुत ज़रूरी तकलीफ़ है? सीने में दर्द, सांस, बेहोशी, या खून?", en: "Any urgent problem? Chest pain, breathing, fainting or bleeding?" },

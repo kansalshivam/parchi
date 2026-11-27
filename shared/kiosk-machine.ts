@@ -32,6 +32,8 @@ export interface KioskState {
   prompt: { id: PromptId; vars?: Record<string, string | number>; rephrase?: boolean };
   startedAt: number | null;
   finishedAt: number | null;
+  /** when the patient agreed to the consent line (C-01) */
+  consentAt: number | null;
 }
 
 export type KioskEvent =
@@ -51,7 +53,7 @@ export interface MachineContext { villages: Village[]; now: () => number }
 
 export const initialState = (): KioskState => ({
   step: "idle", lang: "hi", fields: { ...EMPTY_FIELDS }, confidence: {}, clerkToAsk: [], speaker: "self",
-  transcript: [], attempts: 0, silences: 0, prompt: { id: "welcome" }, startedAt: null, finishedAt: null,
+  transcript: [], attempts: 0, silences: 0, prompt: { id: "welcome" }, startedAt: null, finishedAt: null, consentAt: null,
 });
 
 /** Steps where the kiosk listens after speaking. */
@@ -161,7 +163,7 @@ export function reduce(s: KioskState, e: KioskEvent, ctx: MachineContext): Kiosk
     case "TYPED": {
       // Typing counts as consent (the form shows the consent line). Danger signs are checked here too.
       const fields = { ...s.fields, ...e.fields };
-      const base: KioskState = { ...s, fields, startedAt: s.startedAt ?? ctx.now(), confidence: { ...s.confidence, ...Object.fromEntries(Object.keys(e.fields).map((k) => [k, 1])) } };
+      const base: KioskState = { ...s, fields, startedAt: s.startedAt ?? ctx.now(), consentAt: s.consentAt ?? ctx.now(), confidence: { ...s.confidence, ...Object.fromEntries(Object.keys(e.fields).map((k) => [k, 1])) } };
       const flag = redFlags(fields.complaint);
       if (flag) return { ...base, step: "emergency", redFlag: flag, prompt: { id: "emergency" }, finishedAt: ctx.now() };
       return next(base, ctx);
@@ -197,7 +199,7 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
     }
     case "consent": {
       const yn = touched ? text === "yes" : yesNo(text);
-      if (yn === true) return ask(s, { step: "danger", prompt: { id: "danger" } });
+      if (yn === true) return ask(s, { step: "danger", prompt: { id: "danger" }, consentAt: ctx.now() });
       if (yn === false) return { ...s, step: "declined", prompt: { id: "consentNo" } };
       return failAttempt(s);
     }

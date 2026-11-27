@@ -75,6 +75,7 @@ export function useKiosk(): KioskView {
   const draftId = useRef<string | null>(null);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
+  const maxLevel = useRef(0); // loudest input during the current answer (K13 "come closer")
   const clips = useRef<Blob[]>([]); // this patient's spoken answers, memory only (PRD C2)
   const clipStop = useRef<(() => Promise<Blob | null>) | null>(null);
   const endClip = (keep: boolean) => {
@@ -102,7 +103,7 @@ export function useKiosk(): KioskView {
   useEffect(() => {
     if (state.step === "idle" || TEST) return;
     let stop = () => {};
-    watchLevel(setLevel).then((s) => (stop = s));
+    watchLevel((l) => { setLevel(l); if (l > maxLevel.current) maxLevel.current = l; }).then((s) => (stop = s));
     return () => stop();
   }, [state.step === "idle"]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -115,6 +116,7 @@ export function useKiosk(): KioskView {
     const body = {
       clientId: clientId.current, lang: s.lang, speaker: s.speaker, fields: s.fields, confidence: s.confidence,
       clerkToAsk: s.clerkToAsk, departmentId: s.departmentId, transcript: s.transcript, startedAt: s.startedAt, finishedAt: s.finishedAt ?? Date.now(),
+      consentAt: s.consentAt ?? undefined, helpRequested: s.step === "help",
     };
     const d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
     draftId.current = d.id;
@@ -174,6 +176,7 @@ export function useKiosk(): KioskView {
         await new Promise((r) => setTimeout(r, 250));
         if (cancelled) return;
         setListening(true);
+        maxLevel.current = 0;
         if (!TEST) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
         const L = sarvamRef.current
           ? (sarvamL.current ??= sttKind.current === "wispr" ? new SarvamListener("/api/voice/wispr", true) : new SarvamListener())
@@ -181,7 +184,14 @@ export function useKiosk(): KioskView {
         L.start(lang, {
           onInterim: setInterim,
           onFinal: (t) => { endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
-          onSilence: () => { endClip(false); setListening(false); setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000); },
+          onSilence: () => {
+            endClip(false);
+            setListening(false);
+            // some sound but too faint to recognise: ask them to come closer (K13), then the usual re-prompt
+            const faint = !TEST && maxLevel.current > 0.02 && maxLevel.current < 0.08;
+            if (faint) void sp.speak(say("closer", lang), lang);
+            setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000);
+          },
           onError: (code) => {
             endClip(false);
             setListening(false);
