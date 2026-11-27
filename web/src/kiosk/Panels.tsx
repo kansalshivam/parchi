@@ -26,17 +26,17 @@ export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Pa
     name: s.fields.name, age: s.fields.age === null ? "" : String(s.fields.age), gender: s.fields.gender, village: s.fields.village,
     complaint: s.fields.complaint, phone: s.fields.phone,
   });
-  const [focus, setFocus] = useState<Key>("name");
+  const [focus, setFocus] = useState<Key | null>(null); // keys appear when a box is tapped, like a phone keyboard
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const numeric = focus === "age" || focus === "phone";
   const maxLen: Record<Key, number> = { name: 80, age: 3, village: 80, complaint: 300, phone: 10 };
-  const type = (k: string) => setF((x) => {
+  const type = (k: string) => focus && setF((x) => {
     const cur = x[focus];
     const ch = /[a-z]/.test(k) && (cur === "" || cur.endsWith(" ")) ? k.toUpperCase() : k; // "Ramesh Kumar"
     return { ...x, [focus]: (cur + ch).slice(0, maxLen[focus]) };
   });
-  const back = () => setF((x) => ({ ...x, [focus]: x[focus].slice(0, -1) }));
+  const back = () => focus && setF((x) => ({ ...x, [focus]: x[focus].slice(0, -1) }));
   const hints = focus === "village" ? villageHints(f.village, L) : [];
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -88,10 +88,11 @@ export function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Pa
           <button type="button" className="btn" onClick={onClose}>{t(L, "वापस, बोलकर भरूँगा", "Back to speaking")}</button>
         </div>
       </form>
-      <div className="panel keys-panel" aria-label={t(L, "स्क्रीन के बटन", "On-screen keys")}>
+      {focus && <div className="panel keys-panel" aria-label={t(L, "स्क्रीन के बटन", "On-screen keys")}>
         <p className="en">{numeric ? t(L, "नंबर छुइए", "Touch the numbers") : t(L, "अंग्रेज़ी अक्षर छुइए (हिंदी में बोलकर भरें)", "Touch the letters (for Hindi, speak instead)")}</p>
         <Keys mode={numeric ? "digits" : "letters"} lang={L} onKey={type} onBack={back} onSpace={() => type(" ")} />
-      </div>
+        <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setFocus(null)}>{t(L, "बटन छिपाएँ", "Hide keys")}</button>
+      </div>}
     </section>
   );
 }

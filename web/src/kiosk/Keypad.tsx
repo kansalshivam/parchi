@@ -41,7 +41,10 @@ export function Keys({ mode, lang: L, onKey, onBack, onSpace }: {
 
 /** A number answer by touch, for the spoken age question (and anywhere a number is asked). */
 export function NumberEntry({ lang: L, max, onDone }: { lang: Lang; max: number; onDone: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
   const [v, setV] = useState("");
+  // voice stays first; the pad opens on request so the screen is not a wall of buttons
+  if (!open) return <button type="button" className="choice wide touchnum" onClick={() => setOpen(true)}><b>{t(L, "छूकर नंबर डालें", "Enter it by touch")}</b><span className="e" lang={L === "hi" ? "en" : "hi"}>{t(L, "Enter it by touch", "छूकर नंबर डालें")}</span></button>;
   const n = Number(v);
   const ok = v !== "" && n > 0 && n <= max;
   return (

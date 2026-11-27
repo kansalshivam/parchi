@@ -138,7 +138,7 @@
 .key.space { max-width: none; flex: 4; font-family: var(--font-ui); font-size: var(--t2); }
 .key.back { background: var(--surface-hover); }
 .numentry { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: 12px 20px; margin-top: 18px; align-items: start; }
-.numshow { grid-row: span 2; background: var(--surface-raised); color: var(--sign-ink); border: 2.5px solid var(--sign-ink); border-radius: var(--r-m); font-family: var(--font-display); font-size: calc(var(--t5) * 1.2); font-weight: 700; text-align: center; padding: 18px 8px; }
+.numshow { grid-row: span 2; background: var(--surface-raised); color: var(--sign-ink); border: 2.5px solid var(--sign-ink); border-radius: var(--r-m); font-family: var(--font-display); font-size: var(--t5); font-weight: 700; text-align: center; padding: 18px 8px; }
 .numentry .btn { grid-column: 2; }
 .full.typing { justify-content: flex-start; gap: 16px; }
 .type-panel .form label.focused input { border-color: var(--brand-green); box-shadow: 0 0 0 2px var(--brand-green); }
@@ -162,3 +162,4 @@
 .morelangs .e { width: 100%; font-size: var(--t1); }
 .lang-chip { min-height: 64px; padding: 4px 18px; border: 2px solid var(--sign-ink); border-radius: var(--r-m); background: var(--surface-raised); color: var(--sign-ink); font-size: var(--t3); font-weight: 600; display: grid; line-height: 1.15; text-align: left; }
 .lang-chip small { font-size: var(--t1); font-weight: 500; }
+.touchnum { margin-top: 18px; min-height: 88px; }
