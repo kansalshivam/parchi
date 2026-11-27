@@ -1,19 +1,19 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import QRCode from "qrcode";
+import { useEffect, useState, type ReactNode } from "react";
 import { useKiosk, type KioskView } from "./useKiosk";
 import { say, type Lang, type PromptId } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
-import type { Fields, FieldName } from "../../../shared/parser";
+import type { Fields } from "../../../shared/parser";
 import type { KioskState, Step } from "../../../shared/kiosk-machine";
-import { VILLAGES } from "../data/villages";
 import { Band, ModeBadge } from "../ui/Band";
+import { t } from "./lang";
+import { Slip } from "./Slip";
+import { TypeForm, AbhaPanel } from "./Panels";
 import * as I from "../ui/icons";
 import "../styles/kiosk.css";
 
 // The kiosk (T023): signage + slip (design/final/kiosk.html). The question is a yellow sign; the parchi
 // fills in below it as the patient speaks; the controls sit at hand height. Speak or touch, always both.
 
-const t = (lang: Lang, hi: string, en: string) => (lang === "hi" ? hi : en);
 
 // ---------------------------------------------------------------- floor line (stepper)
 const FLOOR: Array<{ hi: string; en: string; steps: Step[] }> = [
@@ -140,63 +140,6 @@ function Sign({ v, calm, children }: { v: KioskView; calm?: boolean; children?: 
   );
 }
 
-// ---------------------------------------------------------------- the parchi (slip)
-type RowState = "value" | "asking" | "later" | "clerk";
-
-function Slip({ s, stamped }: { s: KioskState; stamped?: boolean }) {
-  const L = s.lang;
-  const f = s.fields;
-  const conf = (k: FieldName) => (s.confidence[k] ?? 0) >= 0.8;
-  const asking = (k: FieldName[]) =>
-    (s.step === "followup" && !!s.field && k.includes(s.field)) || (s.step === "village" && k.includes("village"));
-  const state = (k: FieldName[], has: boolean): RowState =>
-    asking(k) ? "asking" : has ? "value" : k.some((x) => s.clerkToAsk.includes(x)) ? "clerk" : "later";
-  const gender = f.gender === "F" ? t(L, "महिला", "woman") : f.gender === "M" ? t(L, "पुरुष", "man") : "";
-  const dept = s.departmentId ? departmentById(s.departmentId) : null;
-  const today = new Date().toLocaleDateString(L === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
-
-  const rows: Array<{ key: string; icon: ReactNode; hi: string; en: string; st: RowState; value: ReactNode; sure: boolean; later?: string; small?: boolean }> = [
-    { key: "name", icon: <I.Person className="ic" />, hi: "नाम", en: "Name", st: state(["name"], !!f.name), value: f.name, sure: conf("name") },
-    {
-      key: "age", icon: <I.Calendar className="ic" />, hi: "उम्र", en: "Age", st: state(["age", "gender"], f.age !== null),
-      value: <span className="num">{f.age !== null ? t(L, `${f.age} साल`, `${f.age} years`) : ""}{gender ? `, ${gender}` : ""}</span>, sure: conf("age"),
-    },
-    { key: "village", icon: <I.Home className="ic" />, hi: "गाँव", en: "Village", st: state(["village"], !!f.village), value: f.village, sure: conf("village") },
-    {
-      key: "complaint", icon: <I.Heart className="ic" />, hi: "तकलीफ़", en: "Problem", st: state(["complaint"], !!f.complaint), small: true,
-      value: [f.complaint, f.duration && t(L, `${f.duration} से`, `for ${f.duration}`)].filter(Boolean).join(", "), sure: conf("complaint"),
-    },
-    {
-      key: "dept", icon: <I.Doc className="ic" />, hi: "विभाग", en: "Department", st: dept ? "value" : "later",
-      value: dept ? `${t(L, dept.hi, dept.en)} · ${t(L, "कमरा", "Room")} ${dept.room}` : "", sure: !!dept, later: t(L, "आख़िर में बताएँगे", "Shown at the end"), small: true,
-    },
-    {
-      key: "token", icon: <I.Ticket className="ic" />, hi: "टोकन", en: "Token", st: s.token ? "value" : "later",
-      value: s.token ? <span className="num">{s.token}</span> : "", sure: !!s.token, later: t(L, "क्लर्क जी देंगे", "The clerk will give it"),
-    },
-  ];
-
-  return (
-    <article className="slip" aria-label={t(L, "आपकी पर्ची", "Your slip")}>
-      <header><b>{t(L, "आपकी पर्ची", "Your OPD slip")}</b><span lang="en">{L === "hi" ? `OPD slip, ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}` : today}</span></header>
-      <div className="rows">
-        {rows.map((r) => (
-          <div key={r.key} className={r.st === "asking" ? "row asking" : "row"}>
-            {r.icon}
-            <span className="k">{t(L, r.hi, r.en)}<small lang={L === "hi" ? "en" : "hi"}>{t(L, r.en, r.hi)}</small></span>
-            {r.st === "value" && <span className={r.small ? "v small" : "v"}>{r.value}</span>}
-            {r.st === "asking" && <span className="v asking">{t(L, "अभी पूछ रहे हैं", "Asking now")}</span>}
-            {r.st === "clerk" && <span className="v clerk">{t(L, "क्लर्क जी पूछेंगे", "The clerk will ask")}</span>}
-            {r.st === "later" && <span className="v later">{r.later ?? t(L, "अभी बाकी", "Not yet")}</span>}
-            {r.st === "value" && r.sure ? <I.Tick className="tick" label={t(L, "पक्का", "Confirmed")} /> : <span />}
-          </div>
-        ))}
-      </div>
-      {stamped && <div className="stamp" aria-hidden="true"><span>{t(L, "जिला अस्पताल", "District Hospital")}<b>OPD</b>{t(L, "पंजीकृत", "Registered")}</span></div>}
-    </article>
-  );
-}
-
 // ---------------------------------------------------------------- dock: speak, clerk, fast paths
 function Dock({ v, onType, onAbha }: { v: KioskView; onType: () => void; onAbha: () => void }) {
   const L = v.state.lang;
@@ -227,78 +170,6 @@ function FastPaths({ lang: L, onType, onAbha }: { lang: Lang; onType: () => void
       <button type="button" onClick={onType}><I.Keyboard size={32} />{t(L, "लिखकर भरें", "Type instead")}<span className="e" lang={L === "hi" ? "en" : "hi"}>{t(L, "Type instead", "लिखकर भरें")}</span></button>
       <button type="button" onClick={onAbha}><I.Qr size={32} />{t(L, "ABHA ऐप से QR स्कैन", "ABHA app? Scan QR")}<span className="e" lang={L === "hi" ? "en" : "hi"}>{t(L, "Have ABHA? Scan & Share", "ABHA है? स्कैन करें")}</span></button>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- panels: type instead, ABHA Scan & Share
-function TypeForm({ s, onDone, onClose }: { s: KioskState; onDone: (f: Partial<Fields>) => void; onClose: () => void }) {
-  const L = s.lang;
-  const [f, setF] = useState({
-    name: s.fields.name, age: s.fields.age === null ? "" : String(s.fields.age), gender: s.fields.gender, village: s.fields.village,
-    complaint: s.fields.complaint, phone: s.fields.phone,
-  });
-  const [err, setErr] = useState("");
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const age = f.age.trim() === "" ? null : Number(f.age);
-    if (!f.name.trim()) return setErr(t(L, "नाम लिखिए।", "Please write the name."));
-    if (age !== null && (!Number.isInteger(age) || age < 0 || age > 110)) return setErr(t(L, "उम्र 0 से 110 के बीच लिखिए।", "Age must be 0 to 110."));
-    if (f.phone && !/^[6-9]\d{9}$/.test(f.phone)) return setErr(t(L, "मोबाइल नंबर 10 अंकों का हो।", "Mobile number must have 10 digits."));
-    const out: Partial<Fields> = { name: f.name.trim(), age, village: f.village.trim(), complaint: f.complaint.trim(), phone: f.phone.trim() };
-    if (f.gender) out.gender = f.gender as Fields["gender"];
-    const v = VILLAGES.find((x) => x.en.toLowerCase() === f.village.trim().toLowerCase() || x.hi === f.village.trim());
-    if (v) out.district = v.district;
-    onDone(out);
-  };
-  return (
-    <section className="full">
-      <form className="panel" onSubmit={submit} aria-labelledby="type-h">
-        <h2 id="type-h">{t(L, "लिखकर भरें", "Type your details")}</h2>
-        <p className="en">{say("consent", L).replace(" ठीक है?", "").replace(" Is that okay?", "")}</p>
-        <div className="form">
-          <label>{t(L, "नाम", "Name")}<input value={f.name} onChange={set("name")} autoComplete="off" required /></label>
-          <div className="pair">
-            <label>{t(L, "उम्र (साल)", "Age (years)")}<input value={f.age} onChange={set("age")} inputMode="numeric" className="num" /></label>
-            <label>{t(L, "महिला / पुरुष", "Woman / man")}
-              <select value={f.gender} onChange={set("gender")}>
-                <option value="">{t(L, "चुनिए", "Choose")}</option>
-                <option value="F">{t(L, "महिला", "Woman")}</option>
-                <option value="M">{t(L, "पुरुष", "Man")}</option>
-              </select>
-            </label>
-          </div>
-          <label>{t(L, "गाँव", "Village")}<input value={f.village} onChange={set("village")} list="villages" autoComplete="off" /></label>
-          <datalist id="villages">{VILLAGES.map((v) => <option key={v.en} value={L === "hi" ? v.hi : v.en} />)}</datalist>
-          <label>{t(L, "तकलीफ़", "Problem")}<input value={f.complaint} onChange={set("complaint")} autoComplete="off" /></label>
-          <label>{t(L, "मोबाइल (ज़रूरी नहीं)", "Mobile (optional)")}<input value={f.phone} onChange={set("phone")} inputMode="numeric" className="num" autoComplete="off" /></label>
-        </div>
-        {err && <p className="heard" role="alert"><I.Alert size={22} />{err}</p>}
-        <div className="actions">
-          <button type="submit" className="btn primary">{t(L, "आगे बढ़ें", "Continue")}</button>
-          <button type="button" className="btn" onClick={onClose}>{t(L, "वापस, बोलकर भरूँगा", "Back to speaking")}</button>
-        </div>
-      </form>
-    </section>
-  );
-}
-
-function AbhaPanel({ lang: L, onClose }: { lang: Lang; onClose: () => void }) {
-  const [svg, setSvg] = useState("");
-  useEffect(() => {
-    // Demo stand-in: a real hospital prints its own ABDM "Scan & Share" facility QR here.
-    QRCode.toString("PARCHI-DEMO: hospital Scan & Share QR goes here", { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then(setSvg);
-  }, []);
-  return (
-    <section className="full">
-      <div className="panel">
-        <h2>{t(L, "ABHA ऐप है? यह QR स्कैन कीजिए", "Have the ABHA app? Scan this QR")}</h2>
-        <p>{t(L, "अपने फ़ोन के ABHA ऐप से स्कैन करें। आपकी जानकारी सीधे काउंटर पर पहुँचेगी और टोकन फ़ोन पर आएगा।", "Scan with the ABHA app on your phone. Your details reach the counter and the token comes to your phone.")}</p>
-        <div className="qr" role="img" aria-label="Scan & Share QR (demo)" dangerouslySetInnerHTML={{ __html: svg }} />
-        <p className="en">{t(L, "डेमो: असली अस्पताल का Scan & Share QR यहाँ लगेगा।", "Demo: the hospital's real Scan & Share QR goes here.")}</p>
-        <div className="actions"><button type="button" className="btn primary" onClick={onClose}>{t(L, "वापस", "Back")}</button></div>
-      </div>
-    </section>
   );
 }
 

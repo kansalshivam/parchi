@@ -104,7 +104,7 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
                   inputMode={r.k === "age" || r.k === "phone" ? "numeric" : undefined} className={r.k === "age" || r.k === "phone" ? "num" : undefined}
                   ref={i === 0 ? (el) => { first.current = el; } : undefined} />
               )}
-              <span className="flag">{need === "ask" ? "Ask the patient" : need === "check" ? "Check" : <I.Tick size={20} label="Heard clearly" />}</span>
+              <span className="flag">{need === "ask" ? "Ask the patient" : need === "check" ? "Check" : (r.k === "age" ? d.fields.age !== null : !!d.fields[r.k]) ? <I.Tick size={20} label="Heard clearly" /> : null}</span>
             </div>
           );
         })}
@@ -195,8 +195,8 @@ export default function Clerk() {
               );
             })}
           </ul>
-          <section className="rooms" aria-label="Call the next patient">
-            <h2>Rooms: call next</h2>
+          <details className="rooms">
+            <summary>Doctor rooms: call the next token</summary>
             {queue.filter((q) => q.waiting > 0 || q.nowCalling).map((q) => (
               <div key={q.departmentId} className="room">
                 <span>{q.en}<small>Room {q.room} · {q.waiting} waiting</small></span>
@@ -205,7 +205,7 @@ export default function Clerk() {
               </div>
             ))}
             {!queue.some((q) => q.waiting > 0 || q.nowCalling) && <p className="empty">No tokens yet today.</p>}
-          </section>
+          </details>
         </aside>
 
         <section className="work">

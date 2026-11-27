@@ -93,3 +93,5 @@
   .print-slip { max-width: 74mm; font-size: 10pt; }
   .ps-token b { font-size: 36pt; }
 }
+.rooms summary { cursor: pointer; font-size: var(--t2); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.rooms[open] summary { margin-bottom: 4px; }
