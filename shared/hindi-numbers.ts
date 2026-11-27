@@ -6,6 +6,11 @@ const DEVANAGARI_DIGITS: Record<string, string> = {
   "०": "0", "१": "1", "२": "2", "३": "3", "४": "4", "५": "5", "६": "6", "७": "7", "८": "8", "९": "9",
 };
 
+/** Fold the two encodings of nukta letters (ढ़ as one code point or ढ + ़) and chandrabindu, so lookups match. */
+export function fold(word: string): string {
+  return word.normalize("NFD").replace(/़/g, "").replace(/ँ/g, "ं").normalize("NFC").toLowerCase();
+}
+
 /** Replace Devanagari digits (०-९) with ASCII digits. */
 export function asciiDigits(text: string): string {
   return text.replace(/[०-९]/g, (d) => DEVANAGARI_DIGITS[d] ?? d);
@@ -39,22 +44,23 @@ const ROMAN: Record<string, number> = {
 const VARIANT: Record<string, string> = { "पाँच": "पांच", "छः": "छह", "छे": "छह" };
 
 const WORD_VALUE = new Map<string, number>();
-DEVANAGARI_WORDS.forEach((w, i) => WORD_VALUE.set(w, i));
-for (const [v, canon] of Object.entries(VARIANT)) WORD_VALUE.set(v, WORD_VALUE.get(canon)!);
+DEVANAGARI_WORDS.forEach((w, i) => WORD_VALUE.set(fold(w), i));
+for (const [v, canon] of Object.entries(VARIANT)) WORD_VALUE.set(fold(v), WORD_VALUE.get(fold(canon))!);
 for (const [w, n] of Object.entries(ROMAN)) WORD_VALUE.set(w, n);
 
-const MULTIPLIER: Record<string, number> = { "सौ": 100, sau: 100, "हज़ार": 1000, "हजार": 1000, hazaar: 1000, hazar: 1000 };
-const FRACTION: Record<string, number> = {
+const foldKeys = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [fold(k), v]));
+const MULTIPLIER: Record<string, number> = foldKeys({ "सौ": 100, sau: 100, "हज़ार": 1000, "हजार": 1000, hazaar: 1000, hazar: 1000 });
+const FRACTION: Record<string, number> = foldKeys({
   "साढ़े": 0.5, "साढे": 0.5, saade: 0.5, sadhe: 0.5,
   "डेढ़": 1.5, "डेढ": 1.5, dedh: 1.5, "ढाई": 2.5, dhai: 2.5, "सवा": 0.25, sawa: 0.25,
-};
+});
 
 /**
  * Parse one spoken number starting at tokens[i]. Returns the value and how many tokens it used,
  * or null. Handles "62", "बासठ", "saade teen sau" (350), "do hazaar" (2000), "dedh sau" (150).
  */
 export function parseNumberAt(tokens: string[], i: number): { value: number; used: number } | null {
-  const t = (k: number) => asciiDigits(tokens[k] ?? "").toLowerCase();
+  const t = (k: number) => fold(asciiDigits(tokens[k] ?? ""));
   let used = 0;
   let frac = 0;
 
@@ -63,15 +69,16 @@ export function parseNumberAt(tokens: string[], i: number): { value: number; use
     used = 1;
   }
 
+  // "dedh sau" / "dhai hazaar": the fraction word is the number itself, scaled by the multiplier.
+  if ((frac === 1.5 || frac === 2.5) && t(i + used) in MULTIPLIER) {
+    return { value: frac * MULTIPLIER[t(i + used)], used: used + 1 };
+  }
+
   let base: number | null = null;
   const cur = t(i + used);
   if (/^\d+$/.test(cur)) base = Number(cur);
   else if (WORD_VALUE.has(cur)) base = WORD_VALUE.get(cur)!;
 
-  // "dedh sau" / "dhai hazaar": the fraction word is the number itself.
-  if (base === null && (frac === 1.5 || frac === 2.5) && t(i + used) in MULTIPLIER) {
-    return { value: frac * MULTIPLIER[t(i + used)], used: used + 1 };
-  }
   if (base === null) return null;
   used += 1;
 
@@ -116,7 +123,7 @@ export function extractPhone(text: string): string | null {
   const tokens = tokenize(text);
   let digits = "";
   for (const tok of tokens) {
-    const low = tok.toLowerCase();
+    const low = fold(tok);
     if (/^\d+$/.test(low)) digits += low;
     else if (WORD_VALUE.has(low) && WORD_VALUE.get(low)! < 10) digits += String(WORD_VALUE.get(low));
     else if (digits.length > 0 && digits.length < 10) {
