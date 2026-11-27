@@ -14,7 +14,7 @@ cannot read or type, people without a smartphone, patients from other states.
 ## Start it (one command, no keys needed)
 
 ```bash
-git clone <this repo> parchi
+git clone https://github.com/kansalshivam/parchi.git
 cd parchi
 docker compose up --build
 ```
@@ -36,10 +36,11 @@ Without Docker: Node 22.13+ (`node:sqlite`), then `npm ci`, `npm run build`, `np
 
 ## What works (end to end)
 
-1. **Kiosk:** language (Hindi / English) → consent line → "any urgent problem?" → one sentence with name, age,
+1. **Kiosk:** "नमस्ते जी", language (Hindi / English; nine more with a Sarvam key) → consent line → "any urgent problem?" → one sentence with name, age,
    village and problem → follow-up questions only for what is missing (3 tries, then "the clerk will ask") →
    read-back → "yes", or a spoken correction like *"naam Kamla nahi, Komal"* → village confirmed against the
-   district list (two close matches: "Barhaj or Barhalganj?") → department suggestion → sent to the clerk →
+   official village list of the district (2,198 LGD villages of Deoria; two sound-alikes are asked:
+   "Pathardeva or Pathardewa?") → department suggestion ("only a suggestion") → sent to the clerk →
    the kiosk says the token number and room when the clerk prints.
 2. **Danger signs at any step** (chest pain, breathing trouble, fainting, stroke signs, heavy bleeding, pregnancy
    bleeding, seizure, poisoning or snake bite, serious injury, a child in danger) → a red "Go to Emergency now"
@@ -59,25 +60,36 @@ Without Docker: Node 22.13+ (`node:sqlite`), then `npm ci`, `npm run build`, `np
    number pad when the kiosk asks the age, the clerk help button, and an
    "ABHA app? Scan QR" panel that points smartphone users to the hospital's existing Scan & Share route.
 
-## Voice: what it uses, and what happens if it costs money or stops
+## Voice: free by default, premium when a hospital wants it
 
-| Part | Default (free, no key) | Optional | If it fails or costs too much |
+A government hospital should not need a subscription, so the **free default is the browser's own speech**
+(Chrome / Edge). Two optional upgrades switch on with a server key, and any failure falls back to the free path
+for the rest of that patient's session. The mode badge on every screen shows which one is in use.
+
+| Provider | What it does in Parchi | Key | If it fails, gets costly or stops |
 |---|---|---|---|
-| Speech to text | Chrome / Edge Web Speech API (hi-IN, en-IN) | Sarvam Saaras v4, `codemix`, with the district's village names as `keyterms` | Any Sarvam error switches the kiosk to browser speech for the session; touch and typing always work; the clerk is the final check |
-| Text to speech | Browser `speechSynthesis` | Sarvam Bulbul v3 (lines cached, so fixed prompts are paid for once) | Falls back to browser voice |
-| Understanding | Rule-based parser in the browser (Hindi numbers, Hinglish, family speakers) | none needed | Works offline; read-back and the clerk catch mistakes |
-| Danger signs | Fixed rules, checked twice (kiosk + server) | never AI | Always on |
+| **Chrome / Edge speech** (default, free) | Listens (hi-IN, en-IN) and speaks | none | Touch, the on-screen keys and the clerk always work |
+| **Wispr Flow** (optional, premium listening) | Listens through the Wispr Voice Interface API: each answer is sent as 16 kHz WAV with Hindi/English and the district's place names as `dictionary_context` | `WISPR_API_KEY` | Falls back to Chrome speech; daily cap |
+| **Sarvam AI** (optional) | Listens (Saaras v4, `codemix`, village `keyterms`), speaks (Bulbul v3, cached), and adds **Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia**: lines are translated and spoken in that language, and the patient's speech comes back as English so the same parser and danger rules apply | `SARVAM_API_KEY` | Falls back to Chrome speech in Hindi/English; daily cap (`SARVAM_DAILY_CAP`) |
+| Understanding | Rule-based parser in the browser (Hindi numbers, Hinglish, family speakers) | none | Works offline; read-back and the clerk catch mistakes |
+| Danger signs | Fixed word rules, checked on the kiosk and again on the server | never AI | Always on |
 
-Sarvam is used only when `SARVAM_API_KEY` is set on the server (the key never reaches the browser). Without it the
-voice routes answer `501 KEY_NOT_SET` and the kiosk shows "Chrome आवाज़". A daily cap (`SARVAM_DAILY_CAP`) stops a
-stuck kiosk from using up the credit.
+Keys stay on the server and never reach the browser. Without a key the voice routes answer `501 KEY_NOT_SET`.
+**Wispr Flow the desktop app** also works today with no code: on the kiosk PC or the clerk's laptop it dictates into
+the "Type instead" form and every clerk field.
+
+How these paths are tested: `npm run e2e:providers` runs the real server and a real browser (fake microphone) against
+a local stand-in for Sarvam and Wispr (11 checks: Sarvam Hindi, Wispr, Tamil, an outage falling back to Chrome).
+That proves Parchi's side; the real services' accuracy has not been measured yet.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SARVAM_API_KEY` | empty | Turns on Sarvam speech |
+| `WISPR_API_KEY` | empty | Turns on Wispr Flow listening |
+| `SARVAM_API_KEY` | empty | Turns on Sarvam speech and the nine extra languages |
 | `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `bulbul:v3` / `shubh` | Sarvam voice (a speaker must belong to its model) |
 | `SARVAM_DAILY_CAP` | 1500 | Sarvam calls per day |
 | `SEED_DEMO` | 1 | Demo registrations on first start each day |
+| `COUNTER_BASELINE_SECONDS` | empty | The hospital's own measured counter time, shown next to the kiosk time on the dashboard |
 | `HOSPITAL_NAME`, `HOSPITAL_NAME_HI` | District Hospital, Deoria | Shown on every screen and slip |
 | `PORT` (or `PARCHI_PORT` for Docker) | 8090 | Port |
 
@@ -89,16 +101,19 @@ stuck kiosk from using up the credit.
   only set C's first score counts as unseen. Run it: `npx tsx scripts/parser-unseen.ts`.
 - Danger signs: 20/20 danger sentences flagged, 0/20 normal sentences flagged, negations ("seene mein dard nahi")
   respected. The rules still need review by a doctor before any real use.
+- Places: the bundled list is the **official LGD list of District Deoria (2,198 villages, 5 tehsils)** plus a few towns.
+  LGD gives a Hindi name for only 92 villages; Hindi speech still matches the English names because both are compared
+  as sounds. Two places that really sound alike are asked, never guessed.
 - These are typed test sentences, not recordings. Real speech, accents and hall noise have not been measured yet.
 
 ## Built with
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
-tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 3,450 lines of app code and 630 lines of
-tests, written for this hackathon. `npm test` runs 180 tests (parser, danger signs, routing, villages, the kiosk
-conversation, the API, token order under load, the Sarvam proxy with a stub). `npm run e2e` (after `npm run build`,
+tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 4,050 lines of app code and 1,180 lines of
+tests and test scripts, written for this hackathon. `npm test` runs 189 tests (parser, danger signs, routing, villages, the
+kiosk conversation, the API, token order under load, audio store, the Sarvam and Wispr proxies with stubs). `npm run e2e` (after `npm run build`,
 needs Python Playwright) drives the built app in a real browser with scripted speech: 17 checks from kiosk to clerk
-to queue board, plus both Emergency paths.
+to queue board, audio replay, plus both Emergency paths. `npm run e2e:providers` adds 11 checks of the optional voice providers.
 
 ## Privacy and safety
 
@@ -107,14 +122,15 @@ to queue board, plus both Emergency paths.
   after 30 minutes, or when the server restarts (at most 8 clips of 1 MB per patient). The database keeps only the
   text the patient confirmed and the transcript lines.
 - Never asks for Aadhaar, OTP or a phone. Phone number is optional.
+- The consent line is spoken and shown, and the time the patient agreed is stored with the registration.
 - Department suggestions are routing from a hospital-editable table, never a diagnosis.
 - The kiosk clears itself after each patient (20 s after the token, 2 min if waiting).
 
-## Not in this prototype (roadmap)
+## Not in this prototype (roadmap, by choice)
 
-ABHA number / OTP lookup and creation, a camera, more Indian languages (Sarvam supports them; the prompts and
-parser are Hindi and English today), the full LGD village list (a 16-village demo list for one district is bundled),
-integration with the hospital's own system (the record is already shaped like a Scan & Share registration).
+ABHA number / OTP lookup and creation and a camera (both left out on purpose: the patients Parchi serves often have
+neither a phone nor an ABHA), integration with the hospital's own system (the record is already shaped like a Scan &
+Share registration), village lists for other districts (same LGD source, one file per district).
 
 ## Screens
 
