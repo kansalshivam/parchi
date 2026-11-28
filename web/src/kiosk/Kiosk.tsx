@@ -209,7 +209,7 @@ function KioskScreen({ v }: { v: KioskView }) {
             <I.Alert size={120} />
             <p className="big">{t(L, "तुरंत इमरजेंसी जाइए", "Go to Emergency now")}</p>
             <p className="en" lang={L === "hi" ? "en" : "hi"}>{t(L, "Go to Emergency now", "तुरंत इमरजेंसी जाइए")}</p>
-            <p>{t(L, "क्लर्क जी को बता दिया है। लाइन में मत रुकिए।", "The clerk has been told. Do not wait in line.")}</p>
+            <p>{v.offline ? t(L, "नेटवर्क नहीं है: खुद भी स्टाफ़ को बताइए। लाइन में मत रुकिए।", "The network is down: tell the staff yourself too. Do not wait in line.") : t(L, "क्लर्क जी को बता दिया है। लाइन में मत रुकिए।", "The clerk has been told. Do not wait in line.")}</p>
             {s.redFlag && <p className="en">{t(L, s.redFlag.label.hi, s.redFlag.label.en)}</p>}
             <button type="button" className="btn" onClick={() => v.dispatch({ type: "RESET" })}>{t(L, "नया मरीज़", "Next patient")}</button>
           </section>
@@ -263,7 +263,8 @@ function KioskScreen({ v }: { v: KioskView }) {
             <Sign v={v} calm={calm}>
               {(s.step === "department" || s.step === "sending" || s.step === "waiting") && <p className="hint">{t(L, "यह सिर्फ़ सुझाव है, क्लर्क जी पक्का करेंगे।", "This is only a suggestion; the clerk will confirm.")}</p>}
               {s.step === "followup" && s.field === "age" && <NumberEntry key={s.attempts} lang={L} max={110} onDone={(n) => v.dispatch({ type: "CHOOSE", value: n })} />}
-              {s.step === "waiting" && <p className="hint">{t(L, "थोड़ा रुकिए, नंबर यहीं बोला जाएगा।", "Please wait, your number will be spoken here.")}</p>}
+              {s.step === "waiting" && !v.offline && <p className="hint">{t(L, "थोड़ा रुकिए, नंबर यहीं बोला जाएगा।", "Please wait, your number will be spoken here.")}</p>}
+              {s.step === "waiting" && v.offline && <p className="heard offline" role="alert"><I.Alert size={22} />{t(L, "नेटवर्क नहीं · जानकारी सुरक्षित है, अपने-आप भेजी जाएगी", "Offline · details saved, will be sent automatically")}</p>}
             </Sign>
             <Slip s={s} />
           </section>

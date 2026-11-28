@@ -34,6 +34,8 @@ export const P = {
   sent: { hi: "आपकी जानकारी काउंटर पर भेज दी। क्लर्क जी जाँच करेंगे।", en: "Your details are at the counter. The clerk will check them." },
   token: { hi: "{name} जी, आपका नंबर {token} है। कमरा {room}।", en: "{name}, your number is {token}. Room {room}." },
   emergency: { hi: "तुरंत इमरजेंसी जाइए। क्लर्क जी को बता दिया है।", en: "Go to Emergency now. The clerk has been told." },
+  savedOffline: { hi: "नेटवर्क अभी नहीं है। आपकी जानकारी इस मशीन में सुरक्षित है, नेटवर्क आते ही काउंटर पहुँच जाएगी। क्लर्क जी आपको बुलाएँगे।", en: "The network is down. Your details are saved on this kiosk and will reach the counter when it is back. The clerk will call you." },
+  offlineTellStaff: { hi: "नेटवर्क नहीं है, इसलिए खुद भी स्टाफ़ को बताइए।", en: "The network is down, so please also tell the staff yourself." },
   help: { hi: "क्लर्क जी को बुला दिया है। वे अभी आएँगे।", en: "The clerk has been called and will come now." },
   bye: { hi: "धन्यवाद। अपना ध्यान रखिए।", en: "Thank you. Take care." },
 } satisfies Record<string, Line>;

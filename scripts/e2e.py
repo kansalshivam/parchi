@@ -36,13 +36,20 @@ def main():
     from playwright.sync_api import sync_playwright
     data = tempfile.mkdtemp(prefix="parchi-e2e-")
     env = dict(os.environ, PORT=str(PORT), DATA_DIR=data, SEED_DEMO="0", SARVAM_API_KEY="")
-    server = subprocess.Popen(["node", "server/dist/server/src/index.js"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    try:
+    def start():
+        p = subprocess.Popen(["node", "server/dist/server/src/index.js"], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         for _ in range(60):
             try:
                 urllib.request.urlopen(BASE + "/api/health"); break
             except Exception:
                 time.sleep(0.25)
+        return p
+    def stop(p):
+        p.terminate()
+        try: p.wait(5)
+        except Exception: p.kill()
+    server = start()
+    try:
         with sync_playwright() as pw:
             b = pw.chromium.launch()
             kiosk = b.new_page(viewport={"width": 1080, "height": 1920})
@@ -152,11 +159,40 @@ def main():
             said = demo.evaluate("window.__parchiSaid.slice(-1)[0]")
             check("demo speaks the token", dtok in said, said)
             dctx.close()
+
+            # 7. Network drop (PRD rule 8): server stopped while the kiosk sends; draft kept, resent once, token arrives
+            nctx = b.new_context(viewport={"width": 1080, "height": 1920})
+            net = nctx.new_page()
+            net.goto(BASE + "/kiosk?test=1")
+            net.click(".start")
+            r = net.evaluate(HEAR, ["हिंदी", "हाँ", "नहीं", "मेरा नाम सुनीता देवी है उम्र चालीस साल गांव पथरदेवा दो दिन से बुखार", "हाँ सही है"])
+            net.wait_for_selector(".choice")
+            stop(server)
+            net.evaluate(HEAR, ["पहला"])
+            net.wait_for_selector(".heard.offline", timeout=15000)
+            box = net.evaluate("JSON.parse(localStorage.getItem('parchi.outbox.v1') || '[]')")
+            check("server down: kiosk keeps the draft (text only) and says the clerk will call", len(box) == 1 and box[0]["body"]["fields"]["name"] == "सुनीता देवी" and "audio" not in json.dumps(box), json.dumps(box)[:200])
+            check("server down: spoken line is honest (saved, not 'sent')", "नेटवर्क" in net.evaluate("window.__parchiSaid.slice(-1)[0]"))
+            time.sleep(6)  # at least one failed retry while the server is down
+            server = start()
+            mine = []
+            for _ in range(60):
+                mine = [d for d in api("/drafts") if d["fields"]["name"] == "सुनीता देवी"]
+                if mine: break
+                time.sleep(0.25)
+            check("server back: the kept draft arrives by itself", len(mine) == 1, str(len(mine)))
+            time.sleep(6)  # another retry round must not create a second copy
+            check("resent with the same clientId: exactly one copy", len([d for d in api("/drafts") if d["fields"]["name"] == "सुनीता देवी"]) == 1 and mine[0]["clientId"] == box[0]["clientId"])
+            check("outbox emptied once it arrived", net.evaluate("localStorage.getItem('parchi.outbox.v1')") is None)
+            req = urllib.request.Request(f"{BASE}/api/drafts/{mine[0]['id']}/verify", data=b"{}", headers={"content-type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req) as resp:
+                ntok = json.loads(resp.read())["token"]
+            net.wait_for_selector(".token-big", timeout=20000)
+            check("token reaches the kiosk after reconnecting", net.text_content(".token-big").strip() == str(ntok))
+            nctx.close()
             b.close()
     finally:
-        server.terminate()
-        try: server.wait(5)
-        except Exception: server.kill()
+        stop(server)
         shutil.rmtree(data, ignore_errors=True)
     print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
     sys.exit(1 if fails else 0)

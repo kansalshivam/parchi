@@ -4,12 +4,16 @@ import { say, P, type Lang } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
 import { BrowserListener, BrowserSpeaker, FakeListener, FakeSpeaker, DemoListener, DemoSpeaker, SarvamListener, SarvamSpeaker, testMode, beep, watchLevel, browserSttSupported as realSupported, type VoiceErrorCode } from "../voice/voice";
 import { api, useEvents, useConfig } from "../lib/api";
+import { addToOutbox, flushOutbox, isPermanent, type KV } from "../../../shared/outbox";
 import { startClip, silentWav, uploadClips, MAX_CLIPS } from "../voice/clips";
 import { VILLAGES } from "../data/villages";
 
 // Effects around the pure kiosk machine: speak each prompt, then listen; send the draft; wait for the token.
 
 const ctx = { villages: VILLAGES, now: () => Date.now() };
+/** localStorage, if the browser allows it (private windows may not): the outbox for drafts the network dropped */
+const store: KV | null = (() => { try { const k = "parchi.probe"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return localStorage; } catch { return null; } })();
+const RETRY_MS = 5000;
 const TEST = testMode();
 const demoRequested = () => typeof location !== "undefined" && new URLSearchParams(location.search).has("demo");
 const demoNow = { on: false }; // set while the judge demo runs (scripted patient, no microphone)
@@ -47,6 +51,8 @@ export interface KioskView {
   finish: () => void;
   /** Which voice is in use now ("sarvam" falls back to "browser" after any Sarvam failure). */
   voice: "browser" | "sarvam" | "wispr" | "test" | "demo";
+  /** This patient's draft could not be sent yet: it is kept on the kiosk and retried with the same clientId. */
+  offline: boolean;
   /** Judge demo (T-demo): a scripted patient runs through the real flow; labelled "demo" on screen. */
   demo: boolean;
   startDemo: () => void;
@@ -97,6 +103,8 @@ export function useKiosk(): KioskView {
   voiceLangRef.current = voiceLang;
   const [shown, setShown] = useState<{ src: string; text: string } | null>(null);
   const draftId = useRef<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const offlineRef = useRef(false);
   const clientId = useRef<string>("");
   const beepAnnounced = useRef(false);
   const maxLevel = useRef(0); // loudest input during the current answer (K13 "come closer")
@@ -116,6 +124,7 @@ export function useKiosk(): KioskView {
   const dispatch = useCallback((e: KioskEvent) => {
     if (e.type === "START" || e.type === "RESET") { clips.current = []; setVoiceLang(null); voiceLangRef.current = null; }
     if (e.type === "RESET" && demoNow.on) { demoNow.on = false; setDemo(false); demoL.current?.stop(); demoS.current?.cancel(); }
+    if (e.type === "START" || e.type === "RESET") { offlineRef.current = false; setOffline(false); }
     if (e.type === "START") { clientId.current = crypto.randomUUID(); draftId.current = null; beepAnnounced.current = false; setError(browserSttSupported() ? null : "STT_UNSUPPORTED"); }
     listener.current.stop();
     speaker.current?.cancel();
@@ -135,6 +144,24 @@ export function useKiosk(): KioskView {
     return () => stop();
   }, [state.step === "idle", demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // outbox: retry every few seconds and when the browser says it is online again; also on load (kiosk restarted)
+  useEffect(() => {
+    if (!store) return;
+    let busy = false;
+    const flush = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await flushOutbox(store, (b) => api<{ id: string }>("/drafts", { json: b }));
+        for (const x of r.sent) if (x.clientId === clientId.current) { draftId.current = x.id; offlineRef.current = false; setOffline(false); }
+      } finally { busy = false; }
+    };
+    void flush();
+    const t = setInterval(flush, RETRY_MS);
+    window.addEventListener("online", flush);
+    return () => { clearInterval(t); window.removeEventListener("online", flush); };
+  }, []);
+
   // token assigned by the clerk → speak it
   useEvents((type, data) => {
     if (type === "token.assigned" && data.draftId === draftId.current) rawDispatch({ type: "TOKEN", token: data.token, room: data.room });
@@ -146,7 +173,18 @@ export function useKiosk(): KioskView {
       clerkToAsk: s.clerkToAsk, departmentId: s.departmentId, transcript: s.transcript, startedAt: s.startedAt, finishedAt: s.finishedAt ?? Date.now(),
       consentAt: s.consentAt ?? undefined, helpRequested: s.step === "help", demo: demoNow.on || undefined,
     };
-    const d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
+    let d: { id: string; token: number | null; room: string };
+    try {
+      d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
+    } catch (e) {
+      if (isPermanent(e) || !store) throw e; // the server refused it, or nowhere to keep it: the clerk is called
+      // network down (PRD rule 8): keep the text on this kiosk and retry with the same clientId (server is idempotent)
+      addToOutbox(store, body.clientId, body);
+      offlineRef.current = true;
+      setOffline(true);
+      clips.current = [];
+      return null;
+    }
     draftId.current = d.id;
     if (demoNow.on) window.dispatchEvent(new CustomEvent("parchi-demo-draft", { detail: d.id })); // the clerk panel picks it up
     const mine = clips.current;
@@ -172,6 +210,7 @@ export function useKiosk(): KioskView {
       else if (s.step === "readback" && s.prompt.id === "isRight") lines = readbackLines(s);
       else if (s.step === "department") lines = [say("department", lang, { dept: lang === "hi" ? departmentById(s.departmentId!).hi : departmentById(s.departmentId!).en })];
       else if (s.step === "emergency") lines = [say("emergency", lang), say("emergency", lang)];
+      else if (s.step === "waiting" && offlineRef.current) lines = [say("savedOffline", lang)];
       else lines = [say(s.prompt.id, lang, s.prompt.vars)];
       if (s.step === "intro" && !beepAnnounced.current) { lines.push(say("beep", lang)); beepAnnounced.current = true; }
       for (const l of lines) {
@@ -202,7 +241,10 @@ export function useKiosk(): KioskView {
         try { await sendDraft(s); if (!cancelled) rawDispatch({ type: "SENT" }); } catch { if (!cancelled) rawDispatch({ type: "HELP" }); }
         return;
       }
-      if (s.step === "emergency" || s.step === "help") { try { await sendDraft(s); } catch { /* the clerk is told on screen */ } }
+      if (s.step === "emergency" || s.step === "help") {
+        try { await sendDraft(s); } catch { /* the clerk is told on screen */ }
+        if (offlineRef.current && !cancelled) await sp.speak(say("offlineTellStaff", lang), lang);
+      }
       if (["done", "declined", "emergency", "help", "waiting"].includes(s.step)) {
         // the screen clears itself for the next patient (no data left on screen: DPIA)
         const wait = s.step === "emergency" ? 60_000 : s.step === "waiting" ? 120_000 : demoNow.on ? 45_000 : 20_000;
@@ -250,7 +292,8 @@ export function useKiosk(): KioskView {
     return () => { cancelled = true; listener.current.stop(); sarvamL.current?.stop(); demoL.current?.stop(); if (clipStop.current) endClip(false); setListening(false); };
   }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const promptText = state.step === "idle" ? "" : say(state.prompt.id in P ? state.prompt.id : "welcome", state.lang, {
+  const promptId = state.step === "waiting" && offline ? "savedOffline" : state.prompt.id in P ? state.prompt.id : "welcome";
+  const promptText = state.step === "idle" ? "" : say(promptId as keyof typeof P, state.lang, {
     ...state.prompt.vars,
     dept: state.departmentId ? (state.lang === "hi" ? departmentById(state.departmentId).hi : departmentById(state.departmentId).en) : "",
   });
@@ -281,5 +324,5 @@ export function useKiosk(): KioskView {
   }, [voiceLang, promptText]);
   const display = voiceLang && shown?.src === promptText ? shown.text : promptText;
 
-  return { state, interim, level, speaking, listening, error, dispatch, promptText: display, repeat, finish, voice, extraLanguagesOn, voiceLang, chooseExtra, demo, startDemo, muted, setMuted };
+  return { state, interim, level, speaking, listening, error, dispatch, promptText: display, repeat, finish, voice, extraLanguagesOn, voiceLang, chooseExtra, offline, demo, startDemo, muted, setMuted };
 }
