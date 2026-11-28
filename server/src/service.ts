@@ -166,6 +166,17 @@ export class Registry {
     return { id: e.id, draftId: e.draft_id, day: e.day, token: e.token, departmentId: e.department_id, department: { en: dep.en, hi: dep.hi }, room: dep.room, status: e.status, verifiedAt: e.verified_at, calledAt: e.called_at, patient: JSON.parse(e.patient_json) };
   }
 
+  /** The stored encounter + its draft, for the FHIR export (fhir.ts). */
+  exportInput(encounterId: string) {
+    const e = this.db.prepare("SELECT * FROM encounters WHERE id = ?").get(encounterId) as any;
+    if (!e) throw new AppError("NOT_FOUND", "No such encounter.");
+    const d = this.get(e.draft_id);
+    return {
+      encounter: { id: e.id, day: e.day, token: e.token, departmentId: e.department_id, status: e.status, verifiedAt: e.verified_at, calledAt: e.called_at ?? null, demo: !!e.demo },
+      draft: { id: d.id, lang: d.lang, fields: d.fields, redFlag: d.redFlag },
+    };
+  }
+
   /** Call the next waiting token in one department; the previous called one is marked done. */
   callNext(departmentId: string, at = Date.now()) {
     if (!DEPARTMENTS.some((d) => d.id === departmentId)) throw new AppError("NOT_FOUND", "Unknown department.");

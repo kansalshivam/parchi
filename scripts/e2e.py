@@ -97,6 +97,10 @@ def main():
                 print("DEBUG focused:", focused, "error shown:", clerk.locator(".err").all_text_contents())
                 raise
             check("print called once", clerk.evaluate("window.__printed") == 1)
+            href = clerk.get_attribute(".printed a[href*='/fhir']", "href") or ""
+            with urllib.request.urlopen(BASE + href) as resp:
+                fb = json.loads(resp.read())
+            check("clerk can download the record as a FHIR R4-shaped Bundle", fb["resourceType"] == "Bundle" and [e["resource"]["resourceType"] for e in fb["entry"]] == ["Organization", "Patient", "Encounter"] and fb["entry"][1]["resource"]["name"][0]["text"] == "कोमल", href)
             token = int(clerk.text_content(".printed .num"))
             try:
                 urllib.request.urlopen(f"{BASE}/api/drafts/{did}/audio/0"); gone = False

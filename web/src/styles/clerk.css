@@ -65,7 +65,7 @@
 .cbtn.ghost { margin-left: auto; }
 .reject .cbtn.ghost { margin-left: 0; }
 .cbtn kbd { font: inherit; font-size: var(--t1); font-weight: 600; border: 1px solid var(--on-brand-line); border-radius: 6px; padding: 0 6px; }
-.printed { display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; background: var(--primary-subtle); border: 1px solid var(--brand-green); border-radius: var(--r-m); padding: 14px 18px; max-width: 900px; margin-bottom: 16px; color: var(--text); }
+.printed { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 14px; align-items: center; background: var(--primary-subtle); border: 1px solid var(--brand-green); border-radius: var(--r-m); padding: 14px 18px; max-width: 900px; margin-bottom: 16px; color: var(--text); }
 .printed b { display: block; font-size: var(--t4); }
 .printed span { font-size: var(--t2); }
 
@@ -122,3 +122,4 @@
   .printed { grid-template-columns: auto 1fr; }
   .printed .cbtn { grid-column: span 1; }
 }
+a.cbtn { text-decoration: none; display: inline-flex; align-items: center; }

@@ -7,6 +7,7 @@ import { kolkataDay } from "./db.js";
 import { sarvamStt, sarvamTts, sarvamTranslate, sarvamCode, TtsCache, DailyCap } from "./sarvam.js";
 import { AudioStore, AUDIO_LIMITS } from "./audio.js";
 import { wisprStt, isPcm16Wav16k } from "./wispr.js";
+import { toFhirBundle } from "./fhir.js";
 import type { Draft } from "./service.js";
 import { KEYTERMS } from "../../shared/village-list.js";
 
@@ -95,6 +96,15 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     audio.delete(req.params.id);
     hub.emit("draft.rejected", d);
     res.json(d);
+  });
+
+  // Hospital-system export: FHIR R4-shaped Bundle (Organization + Patient + Encounter) of one verified registration
+  r.get("/encounters/:id/fhir", (req, res) => {
+    const bundle = toFhirBundle({ ...reg.exportInput(String(req.params.id)), hospital: config.hospital });
+    res.setHeader("Content-Type", "application/fhir+json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.query.download !== undefined) res.setHeader("Content-Disposition", `attachment; filename="parchi-${bundle.id}.fhir.json"`);
+    res.send(JSON.stringify(bundle, null, 2));
   });
 
   r.get("/queue", (_req, res) => res.json(reg.queue()));

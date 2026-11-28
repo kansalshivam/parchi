@@ -276,6 +276,7 @@ export default function Clerk() {
               <I.Printer size={36} />
               <div><b>Token <span className="num">{printed.token}</span> printed</b><span>{printed.patient.patient.name} → Room {printed.room}, {printed.department.en}. The kiosk is saying the number.</span></div>
               <button type="button" className="cbtn" onClick={() => window.print()}>Reprint</button>
+              <a className="cbtn ghost" href={`/api/encounters/${printed.id}/fhir?download`} download title="FHIR R4-shaped Bundle: Patient + Encounter, for the hospital system">Download record (FHIR)</a>
               <button type="button" className="cbtn primary" onClick={() => { setPrinted(null); if (drafts[0]) setSel(drafts[0].id); }} autoFocus={!DEMO}>Next patient</button>
             </div>
           )}
