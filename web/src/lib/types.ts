@@ -50,6 +50,8 @@ export interface Stats {
   medianKioskSeconds: number | null;
   counterBaselineSeconds: number | null;
   clerkToAskRate: number;
+  /** printed tokens whose department the clerk changed from the kiosk's suggestion */
+  departmentChanged: { changed: number; of: number; rate: number | null };
   languages: Record<string, number>;
   byDepartment: Array<{ departmentId: string; en: string; hi: string; waiting: number; registered: number }>;
   suggestion: { departmentId: string; ratio: number } | null;

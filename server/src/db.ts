@@ -61,7 +61,7 @@ export function openDb(file: string): DB {
   return db;
 }
 
-/** Numbered, additive migrations (user_version). v2: consent time (C-01) and "asked for the clerk" (K13). */
+/** Numbered, additive migrations (user_version). v2: consent time (C-01) and "asked for the clerk" (K13). v3: kiosk suggestion. */
 function migrate(db: DB) {
   let v = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
   if (v < 1) v = 1;
@@ -70,6 +70,12 @@ function migrate(db: DB) {
     if (!cols.includes("consent_at")) db.exec("ALTER TABLE drafts ADD COLUMN consent_at INTEGER");
     if (!cols.includes("help_requested")) db.exec("ALTER TABLE drafts ADD COLUMN help_requested INTEGER NOT NULL DEFAULT 0");
     v = 2;
+  }
+  if (v < 3) {
+    // v3: the kiosk's own department suggestion, kept when the clerk changes it (wrong-department rate, Round 1 promise)
+    const cols = (db.prepare("PRAGMA table_info(drafts)").all() as Array<{ name: string }>).map((c) => c.name);
+    if (!cols.includes("suggested_department_id")) db.exec("ALTER TABLE drafts ADD COLUMN suggested_department_id TEXT");
+    v = 3;
   }
   db.exec(`PRAGMA user_version = ${v};`);
 }

@@ -9,7 +9,7 @@
 .dash-title p, .muted { color: var(--text-muted); font-size: var(--t2); }
 .foot { font-size: var(--t1); }
 .suggest { background: var(--signal-subtle); color: var(--text); border: 1px solid var(--signal); border-radius: var(--r-m); padding: 12px 16px; font-size: var(--t3); }
-.tiles4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.tiles4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
 .stat { background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-m); padding: 14px 16px; display: grid; gap: 2px; }
 .stat span { font-size: var(--t2); color: var(--text-muted); font-weight: 600; }
 .stat b { font-family: var(--font-display); font-size: var(--t5); font-weight: 700; line-height: 1.1; }

@@ -7,7 +7,7 @@ import { kolkataDay } from "./db.js";
 // registrations: every row carries demo=1 and the clerk list shows "demo". Turn off with SEED_DEMO=0.
 // Kiosk times below are made-up demo values, not measurements.
 
-const PEOPLE: Array<{ name: string; age: number; gender: "F" | "M"; village: string; complaint: string; duration: string; dept: string; secs: number; lang: string; ask?: string[] }> = [
+const PEOPLE: Array<{ name: string; age: number; gender: "F" | "M"; village: string; complaint: string; duration: string; dept: string; secs: number; lang: string; ask?: string[]; clerkDept?: string }> = [
   { name: "कमला देवी", age: 62, gender: "F", village: "सलेमपुर", complaint: "पेट दर्द, उल्टी", duration: "3 दिन", dept: "medicine", secs: 74, lang: "hi" },
   { name: "रामप्रसाद यादव", age: 58, gender: "M", village: "भटनी", complaint: "घुटने में दर्द", duration: "2 महीने", dept: "ortho", secs: 81, lang: "hi" },
   { name: "सुनीता", age: 27, gender: "F", village: "बरहज", complaint: "माहवारी में दर्द", duration: "1 हफ्ता", dept: "gynae", secs: 66, lang: "hi" },
@@ -16,7 +16,7 @@ const PEOPLE: Array<{ name: string; age: number; gender: "F" | "M"; village: str
   { name: "मोहम्मद इरफ़ान", age: 39, gender: "M", village: "पथरदेवा", complaint: "कान में दर्द", duration: "5 दिन", dept: "ent", secs: 70, lang: "hi" },
   { name: "शांति देवी", age: 71, gender: "F", village: "बनकटा", complaint: "चक्कर और कमज़ोरी", duration: "1 हफ्ता", dept: "medicine", secs: 118, lang: "hi", ask: ["village"] },
   { name: "राजेश", age: 33, gender: "M", village: "गौरी बाजार", complaint: "हाथ में घाव", duration: "3 दिन", dept: "surgery", secs: 63, lang: "hi" },
-  { name: "फूलमती", age: 55, gender: "F", village: "मदनपुर", complaint: "कमर दर्द", duration: "1 महीना", dept: "ortho", secs: 85, lang: "hi" },
+  { name: "फूलमती", age: 55, gender: "F", village: "मदनपुर", complaint: "कमर दर्द", duration: "1 महीना", dept: "medicine", clerkDept: "ortho", secs: 85, lang: "hi" }, // demo of the clerk correcting the kiosk
   { name: "Priya Singh", age: 24, gender: "F", village: "Salempur", complaint: "headache", duration: "2 days", dept: "medicine", secs: 47, lang: "en" },
 ];
 const PENDING: typeof PEOPLE = [
@@ -41,7 +41,11 @@ export function seedDemo(db: DB, reg: Registry, at = Date.now()) {
     n++;
     return draft;
   };
-  PEOPLE.forEach((p, i) => reg.verify(make(p, i).id, at));
+  PEOPLE.forEach((p, i) => {
+    const d = make(p, i);
+    if (p.clerkDept) reg.update(d.id, { departmentId: p.clerkDept });
+    reg.verify(d.id, at);
+  });
   for (const dept of ["medicine", "ortho"]) reg.callNext(dept, at);
   PENDING.forEach((p, i) => make(p, PEOPLE.length + i));
   return n;

@@ -45,6 +45,7 @@ export default function Dashboard() {
           <div className="stat"><span>Median time at kiosk</span><b className="num">{secs(st?.medianKioskSeconds ?? null)}</b><small>{st?.counterBaselineSeconds ? `counter: ${secs(st.counterBaselineSeconds)} (hospital's own measure)` : "counter time: not measured yet"}</small></div>
           <div className="stat warn"><span>Sent to Emergency</span><b className="num">{st?.emergencies ?? "—"}</b><small>danger sign heard, rule-based</small></div>
           <div className="stat"><span>Clerk had to ask</span><b className="num">{st ? pct(st.clerkToAskRate) : "—"}</b><small>at least one field not understood</small></div>
+          <div className="stat"><span>Wrong department</span><b className="num">{st?.departmentChanged?.rate != null ? pct(st.departmentChanged.rate) : "—"}</b><small>{st?.departmentChanged?.of ? `clerk changed the kiosk's suggestion: ${st.departmentChanged.changed} of ${st.departmentChanged.of} tokens` : "no printed tokens to compare yet"}</small></div>
         </section>
 
         <section className="chart-card" aria-labelledby="ch-h">

@@ -13,5 +13,5 @@ test("consent time is logged (C-01) and 'asked for the clerk' drafts come right 
   assert.equal(a.consentAt, 1234);
   assert.equal(b.helpRequested, true);
   assert.deepEqual(reg.openDrafts().map((d) => d.id), [c.id, b.id, a.id]);
-  assert.equal((db.prepare("PRAGMA user_version").get() as any).user_version, 2);
+  assert.equal((db.prepare("PRAGMA user_version").get() as any).user_version, 3); // v3 added the kiosk suggestion column
 });

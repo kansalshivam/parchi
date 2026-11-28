@@ -63,7 +63,7 @@ export function rowToDraft(r: any) {
     fields: JSON.parse(r.fields_json), confidence: JSON.parse(r.confidence_json), clerkToAsk: JSON.parse(r.clerk_to_ask_json),
     departmentId: r.department_id, redFlag: r.red_flag ? JSON.parse(r.red_flag) : null, transcript: JSON.parse(r.transcript_json),
     rejectReason: r.reject_reason, startedAt: r.started_at, finishedAt: r.finished_at, createdAt: r.created_at, demo: !!r.demo,
-    consentAt: r.consent_at ?? null, helpRequested: !!r.help_requested,
+    consentAt: r.consent_at ?? null, helpRequested: !!r.help_requested, suggestedDepartmentId: r.suggested_department_id ?? null,
     token: r.token ?? null, room: r.department_id ? departmentById(r.department_id).room : null,
   };
 }
@@ -86,13 +86,13 @@ export class Registry {
     const id = randomUUID();
     const now = Date.now();
     this.db.prepare(
-      `INSERT INTO drafts (id, client_id, status, lang, speaker, fields_json, confidence_json, clerk_to_ask_json, department_id, red_flag, transcript_json, started_at, finished_at, created_at, demo, consent_at, help_requested)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO drafts (id, client_id, status, lang, speaker, fields_json, confidence_json, clerk_to_ask_json, department_id, red_flag, transcript_json, started_at, finished_at, created_at, demo, consent_at, help_requested, suggested_department_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id, input.clientId, flag ? "emergency" : "pending", str(input.lang, 10, "Language") || "hi", input.speaker === "family" ? "family" : "self",
       JSON.stringify(fields), JSON.stringify(input.confidence ?? {}), JSON.stringify((input.clerkToAsk ?? []).slice(0, 10)),
       dept, flag ? JSON.stringify(flag) : null, JSON.stringify(transcript), input.startedAt ?? null, input.finishedAt ?? now, now, input.demo ? 1 : 0,
-      Number.isFinite(input.consentAt) ? Number(input.consentAt) : null, input.helpRequested ? 1 : 0,
+      Number.isFinite(input.consentAt) ? Number(input.consentAt) : null, input.helpRequested ? 1 : 0, dept,
     );
     return { draft: this.get(id), created: true };
   }
@@ -213,13 +213,20 @@ export class Registry {
     const langs: Record<string, number> = {};
     for (const d of drafts) langs[d.lang] = (langs[d.lang] ?? 0) + 1;
     const clerkToAsk = drafts.filter((d) => JSON.parse(d.clerk_to_ask_json).length > 0).length;
+    // Wrong-department rate: of today's printed tokens, how many went to a department other than the kiosk's suggestion
+    const checked = this.db.prepare(
+      `SELECT e.department_id AS final, d.suggested_department_id AS suggested FROM encounters e JOIN drafts d ON d.id = e.draft_id
+       WHERE e.day = ? AND d.suggested_department_id IS NOT NULL`,
+    ).all(day) as Array<{ final: string; suggested: string }>;
+    const changed = checked.filter((c) => c.final !== c.suggested).length;
     const avgWaiting = byDept.reduce((s, x) => s + x.waiting, 0) / byDept.length;
     const busiest = [...byDept].sort((a, b) => b.waiting - a.waiting)[0];
     const suggestion = busiest && avgWaiting > 0 && busiest.waiting >= 2 * avgWaiting && busiest.waiting >= 5
       ? { departmentId: busiest.departmentId, ratio: Math.round((busiest.waiting / avgWaiting) * 10) / 10 } : null;
     return {
       day, registrations: drafts.length, emergencies: drafts.filter((d) => d.status === "emergency" || d.red_flag).length,
-      medianKioskSeconds: median, counterBaselineSeconds: config.counterBaselineSeconds, clerkToAskRate: drafts.length ? clerkToAsk / drafts.length : 0, languages: langs, byDepartment: byDept, suggestion,
+      medianKioskSeconds: median, counterBaselineSeconds: config.counterBaselineSeconds, clerkToAskRate: drafts.length ? clerkToAsk / drafts.length : 0,
+      departmentChanged: { changed, of: checked.length, rate: checked.length ? changed / checked.length : null }, languages: langs, byDepartment: byDept, suggestion,
     };
   }
 }
