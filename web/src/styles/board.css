@@ -35,3 +35,12 @@
 .board-foot span { display: block; }
 .tile .now b.none { font-size: var(--b2); font-weight: 600; color: var(--text-muted); line-height: 1.2; display: block; }
 .tile .now b.none small { display: block; font-family: var(--font-ui); font-size: var(--b1); font-weight: 400; }
+
+/* ---------------------------------------------------------------- the board opened on a phone or tablet */
+@media (max-width: 900px) {
+  .board { --b1: 16px; --b2: 22px; --b3: 32px; --b4: 52px; --b5: 88px; padding: 16px; gap: 14px; }
+  .board-head { flex-wrap: wrap; gap: 12px; }
+  .board-right { margin-left: 0; flex-wrap: wrap; gap: 12px; }
+  .tiles { grid-template-columns: 1fr; gap: 12px; }
+  .tile { padding: 14px 16px; gap: 6px 14px; }
+}

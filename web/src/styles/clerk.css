@@ -21,7 +21,8 @@
 .empty { color: var(--text-muted); font-size: var(--t2); }
 .empty.big { font-size: var(--t3); margin: 48px auto; text-align: center; }
 
-.rooms { margin-top: auto; border-top: 1px solid var(--border-subtle); padding-top: 12px; display: grid; gap: 6px; }
+.rooms { margin-top: auto; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.rooms .room + .room { margin-top: 6px; }
 .room { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
 .room span { font-size: var(--t2); font-weight: 600; }
 .room small { display: block; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }
@@ -100,4 +101,24 @@
 .muted-note { font-size: var(--t1); color: var(--text-muted); margin-top: 6px; }
 .item.helpme { border-color: var(--signal); background: var(--signal-subtle); }
 .item.helpme small { color: var(--signal-text); font-weight: 600; }
+.pick { display: none; }
 .demo-note { margin-top: 12px; padding: 10px 14px; border-radius: var(--r-s); background: var(--stamp-subtle); color: var(--stamp-text); border: 2px solid var(--stamp); font-weight: 600; }
+
+/* ---------------------------------------------------------------- phones and small tablets: list above the editor */
+@media (max-width: 900px) {
+  .clerk-grid { grid-template-columns: 1fr; }
+  .list { border-right: 0; border-bottom: 1px solid var(--border-subtle); padding: 12px 14px; gap: 8px; }
+  /* on a phone or tablet the waiting list is one dropdown, so the editor stays in view */
+  .list ul { display: none; }
+  .pick { display: grid; gap: 4px; font-weight: 600; }
+  .pick small { margin-left: 8px; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }
+  .pick select { min-height: 48px; border: 1.5px solid var(--border-control); border-radius: var(--r-s); padding: 6px 12px; font-size: var(--t3); background: var(--surface-raised); width: 100%; }
+  .work { padding: 14px; }
+}
+@media (max-width: 600px) {
+  .crow { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
+  .alert { grid-template-columns: auto 1fr; }
+  .alert .cbtn { grid-column: 1 / -1; }
+  .printed { grid-template-columns: auto 1fr; }
+  .printed .cbtn { grid-column: span 1; }
+}

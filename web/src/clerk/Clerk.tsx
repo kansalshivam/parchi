@@ -197,6 +197,7 @@ export default function Clerk() {
   const [sel, setSel] = useState<string | null>(null);
   const [printed, setPrinted] = useState<Encounter | null>(null);
   const [demoId, setDemoId] = useState<string | null>(null);
+  const [roomsOpen, setRoomsOpen] = useState(false); // rows render only while open (closed <details> still lay out their buttons)
   useEffect(() => {
     if (!DEMO) return;
     const on = (e: MessageEvent) => {
@@ -233,6 +234,14 @@ export default function Clerk() {
       <div className="clerk-grid">
         <aside className="list" aria-label="Waiting at the kiosk">
           <h2>Waiting <span className="num">{drafts.length}</span>{urgent.length > 0 && <em className="num">{urgent.length} urgent</em>}</h2>
+          {drafts.length > 0 && (
+            <label className="pick">
+              <span>Choose a patient<small>मरीज़ चुनिए</small></span>
+              <select value={sel ?? ""} onChange={(e) => { setSel(e.target.value); setPrinted(null); }}>
+                {drafts.map((d) => <option key={d.id} value={d.id}>{d.redFlag ? "⚠ URGENT: " : d.helpRequested ? "Asked for clerk: " : ""}{d.fields.name || "Name not heard"}{d.fields.age !== null ? `, ${d.fields.age}y` : ""}{d.fields.village ? `, ${d.fields.village}` : ""}</option>)}
+              </select>
+            </label>
+          )}
           {drafts.length === 0 && <p className="empty">No one is waiting. New kiosk registrations appear here by themselves.</p>}
           <ul>
             {drafts.map((d) => {
@@ -248,16 +257,16 @@ export default function Clerk() {
               );
             })}
           </ul>
-          <details className="rooms">
+          <details className="rooms" onToggle={(e) => setRoomsOpen((e.currentTarget as HTMLDetailsElement).open)}>
             <summary>Doctor rooms: call the next token</summary>
-            {queue.filter((q) => q.waiting > 0 || q.nowCalling).map((q) => (
+            {roomsOpen && queue.filter((q) => q.waiting > 0 || q.nowCalling).map((q) => (
               <div key={q.departmentId} className="room">
                 <span>{q.en}<small>Room {q.room} · {q.waiting} waiting</small></span>
                 <b className="num">{q.nowCalling ?? "—"}</b>
                 <button type="button" className="cbtn" onClick={() => callNext(q.departmentId)} disabled={!q.waiting}>Call next</button>
               </div>
             ))}
-            {!queue.some((q) => q.waiting > 0 || q.nowCalling) && <p className="empty">No tokens yet today.</p>}
+            {roomsOpen && !queue.some((q) => q.waiting > 0 || q.nowCalling) && <p className="empty">No tokens yet today.</p>}
           </details>
         </aside>
 

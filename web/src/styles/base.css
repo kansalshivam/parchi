@@ -44,3 +44,17 @@ svg { flex: none; }
 .launch-demo { display: flex; align-items: center; gap: 18px; margin: 20px 0; padding: 18px 24px; border-radius: var(--r-l); border: 2px solid var(--stamp); background: var(--stamp-subtle); color: var(--stamp-text); text-decoration: none; }
 .launch-demo b { display: block; font-family: var(--font-display); font-size: var(--t3); font-weight: 700; }
 .launch-demo span span { display: block; font-size: var(--t1); color: var(--text); }
+
+/* ---------------------------------------------------------------- phones and small tablets (judges open links on phones) */
+@media (max-width: 700px) {
+  :root { --t1: 15px; --t2: 17px; --t3: 22px; --t4: 28px; --t5: 36px; --r-l: 20px; --r-m: 14px; }
+  .band { padding: 10px 16px; gap: 12px; flex-wrap: wrap; }
+  .band .seal { width: 44px; height: 44px; font-size: var(--t1); }
+  .band h1 { font-size: var(--t3); flex: 1 1 160px; min-width: 0; }
+  .band .right { margin-left: 0; flex-wrap: wrap; gap: 8px; }
+  .pill { min-height: 44px; padding: 6px 14px; }
+  .launch-body { padding: 20px 16px; gap: 18px; }
+  .launch-tiles { grid-template-columns: 1fr 1fr; }
+  .launch-tile { min-height: 150px; padding: 16px; }
+  .launch-demo { padding: 14px 16px; gap: 12px; }
+}
