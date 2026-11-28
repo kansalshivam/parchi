@@ -113,6 +113,13 @@ That proves Parchi's side; the real services' accuracy has not been measured yet
 | `HOSPITAL_NAME`, `HOSPITAL_NAME_HI` | District Hospital, Deoria | Shown on every screen and slip |
 | `PORT` (or `PARCHI_PORT` for Docker) | 8090 | Port |
 
+## Built with Wispr Flow
+
+Parchi was built by voice. Every instruction to the AI coding assistant was dictated with Wispr Flow on the desktop;
+the planning call with a friend and the Wispr hackathon guidelines were recorded and transcribed with Wispr Flow on a
+phone; the Round 1 answers were dictated with it too. The same habit is in the product: on the kiosk PC or the
+clerk's laptop, Wispr Flow can dictate into the "Type instead" form and every clerk field today.
+
 ## How well it understands (honest numbers)
 
 - The parser was built against 20 test sentences (all fields right on that set; that set is not proof).
