@@ -8,6 +8,7 @@ import { sarvamStt, sarvamTts, sarvamTranslate, sarvamCode, TtsCache, DailyCap }
 import { AudioStore, AUDIO_LIMITS } from "./audio.js";
 import { wisprStt, isPcm16Wav16k } from "./wispr.js";
 import { toFhirBundle } from "./fhir.js";
+import { clerkAuth, type ClerkAuth } from "./clerk-auth.js";
 import type { Draft } from "./service.js";
 import { KEYTERMS } from "../../shared/village-list.js";
 
@@ -24,7 +25,7 @@ function rateLimit(perMinute: number) {
   };
 }
 
-export interface RouteOptions { audio?: AudioStore; wisprKey?: string; draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number }
+export interface RouteOptions { audio?: AudioStore; wisprKey?: string; draftsPerMinute?: number; sarvamKey?: string; fetchImpl?: typeof fetch; sarvamDailyCap?: number; auth?: ClerkAuth }
 
 export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {}) {
   const r = Router();
@@ -38,7 +39,14 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
 
   r.get("/events", hub.handler);
 
-  r.get("/drafts", (_req, res) => res.json(reg.openDrafts().map(withAudio)));
+  // Clerk PIN (optional): routes that show or change patient details go through `clerk`
+  const auth = opts.auth ?? clerkAuth("");
+  const clerk = auth.require;
+  r.get("/clerk/me", auth.me);
+  r.post("/clerk/login", rateLimit(10), auth.login); // 10 tries a minute per device, so a PIN cannot be walked quickly
+  r.post("/clerk/logout", auth.logout);
+
+  r.get("/drafts", clerk, (_req, res) => res.json(reg.openDrafts().map(withAudio)));
 
   r.post("/drafts", rateLimit(opts.draftsPerMinute ?? config.draftsPerMinute), (req, res) => {
     const { draft, created } = reg.createDraft(req.body);
@@ -49,7 +57,7 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     res.status(created ? 201 : 200).json(draft);
   });
 
-  r.get("/drafts/:id", (req, res) => res.json(withAudio(reg.get(req.params.id))));
+  r.get("/drafts/:id", clerk, (req, res) => res.json(withAudio(reg.get(String(req.params.id)))));
 
   // The patient's spoken answers, for the clerk's replay (PRD C2). RAM only, see audio.ts.
   r.post("/drafts/:id/audio", rateLimit(120), express.raw({ type: ["audio/*", "application/octet-stream"], limit: AUDIO_LIMITS.bytesPerClip }), (req, res, next) => {
@@ -66,40 +74,40 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
     } catch (e) { next(e); }
   });
 
-  r.get("/drafts/:id/audio/:n", (req, res, next) => {
-    const clip = audio.get(req.params.id, Number(req.params.n));
+  r.get("/drafts/:id/audio/:n", clerk, (req, res, next) => {
+    const clip = audio.get(String(req.params.id), Number(req.params.n));
     if (!clip) return next(new AppError("NOT_FOUND", "No audio (it is deleted after printing or 30 minutes)."));
     res.setHeader("Content-Type", clip.mime);
     res.setHeader("Cache-Control", "no-store");
     res.send(clip.data);
   });
 
-  r.patch("/drafts/:id", (req, res) => {
-    const d = reg.update(req.params.id, req.body ?? {});
+  r.patch("/drafts/:id", clerk, (req, res) => {
+    const d = reg.update(String(req.params.id), req.body ?? {});
     hub.emit("draft.updated", withAudio(d));
     res.json(withAudio(d));
   });
 
-  r.post("/drafts/:id/verify", (req, res) => {
-    const { encounter, created } = reg.verify(req.params.id);
-    audio.delete(req.params.id); // printed: the audio is no longer needed
+  r.post("/drafts/:id/verify", clerk, (req, res) => {
+    const { encounter, created } = reg.verify(String(req.params.id));
+    audio.delete(String(req.params.id)); // printed: the audio is no longer needed
     if (created) {
       hub.emit("token.assigned", { draftId: encounter.draftId, token: encounter.token, room: encounter.room, department: encounter.department, name: encounter.patient.patient.name });
-      hub.emit("draft.updated", reg.get(req.params.id));
+      hub.emit("draft.updated", reg.get(String(req.params.id)));
       broadcastQueue();
     }
     res.json(encounter);
   });
 
-  r.post("/drafts/:id/reject", (req, res) => {
-    const d = reg.reject(req.params.id, String(req.body?.reason ?? ""));
-    audio.delete(req.params.id);
+  r.post("/drafts/:id/reject", clerk, (req, res) => {
+    const d = reg.reject(String(req.params.id), String(req.body?.reason ?? ""));
+    audio.delete(String(req.params.id));
     hub.emit("draft.rejected", d);
     res.json(d);
   });
 
   // Hospital-system export: FHIR R4-shaped Bundle (Organization + Patient + Encounter) of one verified registration
-  r.get("/encounters/:id/fhir", (req, res) => {
+  r.get("/encounters/:id/fhir", clerk, (req, res) => {
     const bundle = toFhirBundle({ ...reg.exportInput(String(req.params.id)), hospital: config.hospital });
     res.setHeader("Content-Type", "application/fhir+json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
@@ -109,8 +117,8 @@ export function apiRoutes(reg: Registry, hub: EventHub, opts: RouteOptions = {})
 
   r.get("/queue", (_req, res) => res.json(reg.queue()));
 
-  r.post("/queue/:departmentId/next", (req, res) => {
-    const called = reg.callNext(req.params.departmentId);
+  r.post("/queue/:departmentId/next", clerk, (req, res) => {
+    const called = reg.callNext(String(req.params.departmentId));
     broadcastQueue();
     res.json(called);
   });

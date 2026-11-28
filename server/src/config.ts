@@ -15,6 +15,8 @@ export const config = {
   sarvamDailyCap: Number(process.env.SARVAM_DAILY_CAP ?? 1500),
   /** registrations per minute per device (threat model: flooding); a real kiosk needs ~2 */
   draftsPerMinute: Number(process.env.DRAFTS_PER_MINUTE ?? 30),
+  /** optional: when set, the clerk counter and patient details need this PIN (unset = open demo) */
+  clerkPin: (process.env.CLERK_PIN ?? "").trim(),
   hospital: {
     en: process.env.HOSPITAL_NAME ?? "District Hospital, Deoria",
     hi: process.env.HOSPITAL_NAME_HI ?? "जिला अस्पताल, देवरिया",

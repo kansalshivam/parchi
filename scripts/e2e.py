@@ -4,7 +4,7 @@ Run after `npm run build`:  python scripts/e2e.py
 Needs Python Playwright (`pip install playwright && playwright install chromium`).
 It starts its own server on port 8095 with a throw-away database, so it never touches real data.
 """
-import os, subprocess, sys, tempfile, time, urllib.request, json, shutil
+import os, subprocess, sys, tempfile, time, urllib.request, urllib.error, json, shutil
 sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -194,6 +194,31 @@ def main():
             net.wait_for_selector(".token-big", timeout=20000)
             check("token reaches the kiosk after reconnecting", net.text_content(".token-big").strip() == str(ntok))
             nctx.close()
+
+            # 8. Optional clerk PIN: same data, server restarted with CLERK_PIN
+            stop(server)
+            env["CLERK_PIN"] = "4826"
+            server = start()
+            pctx = b.new_context(viewport={"width": 1440, "height": 900})
+            pc = pctx.new_page()
+            pc.goto(BASE + "/clerk")
+            pc.wait_for_selector(".pin-gate", timeout=8000)
+            check("PIN set: the counter asks for the PIN, no patient shown", pc.locator(".item").count() == 0)
+            pc.fill("#pin", "1111"); pc.click(".pin-gate button")
+            pc.wait_for_selector(".pin-gate .err", timeout=5000)
+            check("wrong PIN is refused", "Wrong PIN" in pc.text_content(".pin-gate .err"))
+            pc.fill("#pin", "4826"); pc.click(".pin-gate button")
+            pc.wait_for_selector(".clerk-grid", timeout=8000)
+            check("right PIN opens the counter", pc.locator(".pin-gate").count() == 0)
+            pb = pctx.new_page(); pb.goto(BASE + "/queue")
+            pb.wait_for_selector(".tile", timeout=8000)
+            check("queue board still open without the PIN", pb.locator(".tile").count() > 0)
+            try:
+                urllib.request.urlopen(BASE + "/api/drafts"); locked = False
+            except urllib.error.HTTPError as e:
+                locked = e.code == 401
+            check("patient list API locked without the PIN", locked)
+            pctx.close()
             b.close()
     finally:
         stop(server)

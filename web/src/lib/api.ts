@@ -19,6 +19,8 @@ export interface PublicConfig {
   stt: "browser" | "sarvam" | "wispr";
   tts: "browser" | "sarvam";
   llm: boolean;
+  /** CLERK_PIN is set on the server: the counter asks for it once per shift */
+  clerkPin?: boolean;
   hospital: { en: string; hi: string; district: string };
 }
 

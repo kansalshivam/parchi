@@ -123,3 +123,8 @@
   .printed .cbtn { grid-column: span 1; }
 }
 a.cbtn { text-decoration: none; display: inline-flex; align-items: center; }
+.pin-gate { margin: 48px auto; width: min(440px, calc(100% - 32px)); display: grid; gap: 12px; background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-m); padding: 24px; }
+.pin-gate h2 { font-size: var(--t4); }
+.pin-gate h2 small, .pin-gate label small { margin-left: 8px; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }
+.pin-gate label { font-weight: 600; }
+.pin-gate input { min-height: 48px; border: 1.5px solid var(--border-control); border-radius: var(--r-s); padding: 6px 12px; font-size: var(--t4); letter-spacing: 0.3em; }

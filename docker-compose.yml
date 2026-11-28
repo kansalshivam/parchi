@@ -13,6 +13,7 @@ services:
       SARVAM_TTS_SPEAKER: "${SARVAM_TTS_SPEAKER:-shubh}"
       SARVAM_DAILY_CAP: "${SARVAM_DAILY_CAP:-1500}"
       SEED_DEMO: "${SEED_DEMO:-1}"
+      CLERK_PIN: "${CLERK_PIN:-}"
       HOSPITAL_NAME: "${HOSPITAL_NAME:-District Hospital, Deoria}"
       HOSPITAL_NAME_HI: "${HOSPITAL_NAME_HI:-जिला अस्पताल, देवरिया}"
     volumes:
