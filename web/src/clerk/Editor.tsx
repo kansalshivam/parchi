@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../lib/api";
 import type { Draft, Encounter } from "../lib/types";
 import { DEPARTMENTS, departmentById } from "../../../shared/departments";
@@ -7,6 +7,11 @@ import * as I from "../ui/icons";
 // The draft editor at the clerk's counter (PRD C2–C4): the kiosk's answers, unsure ones first; Enter verifies.
 
 export type EditableKey = "name" | "age" | "gender" | "village" | "district" | "phone" | "complaint" | "duration";
+/** Contract clerks read Hindi first: every label is "हिंदी / English", the English marked for screen readers. */
+export function Bi({ hi, en }: { hi: ReactNode; en: ReactNode }) {
+  return <span className="bi">{hi}<span lang="en"> / {en}</span></span>; // one element, so flex rows keep it together
+}
+
 export const ROWS: Array<{ k: EditableKey; hi: string; en: string }> = [
   { k: "name", hi: "नाम", en: "Name" },
   { k: "age", hi: "उम्र", en: "Age" },
@@ -20,7 +25,7 @@ export const ROWS: Array<{ k: EditableKey; hi: string; en: string }> = [
 
 export const since = (ms: number) => {
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
-  return m < 1 ? "just now" : `${m} min ago`;
+  return m < 1 ? "अभी / just now" : `${m} मिनट पहले / min ago`;
 };
 
 /** A field needs the clerk's eye when the kiosk was unsure or gave up asking. */
@@ -63,12 +68,12 @@ export function DraftEditor({ d, onDone, autoVerify }: { d: Draft; onDone: (e: E
       const e = await api<Encounter>(`/drafts/${d.id}/verify`, { method: "POST", json: {} });
       onDone(e);
     } catch (x: any) {
-      setErr(x.message ?? "Could not save.");
+      setErr(x.message ?? "सेव नहीं हुआ / Could not save.");
     } finally { setBusy(false); }
   };
 
   const reject = async (why: string) => {
-    if (!why.trim()) return setErr("Write a reason first.");
+    if (!why.trim()) return setErr("पहले कारण लिखिए / Write a reason first.");
     setBusy(true);
     try { await api(`/drafts/${d.id}/reject`, { method: "POST", json: { reason: why } }); onDone(null); }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
@@ -89,13 +94,13 @@ export function DraftEditor({ d, onDone, autoVerify }: { d: Draft; onDone: (e: E
       {d.redFlag && (
         <div className="alert" role="alert">
           <I.Alert size={28} />
-          <div><b>Danger sign: send to Emergency now</b><span>{d.redFlag.label.en} · heard “{d.redFlag.phrase}”</span></div>
-          <button type="button" className="cbtn danger" onClick={() => reject("Sent to Emergency")} disabled={busy}>Sent to Emergency</button>
+          <div><b><Bi hi="ख़तरे का लक्षण: तुरंत इमरजेंसी भेजिए" en="Danger sign: send to Emergency now" /></b><span>{d.redFlag.label.hi} / <span lang="en">{d.redFlag.label.en}</span> · सुना / <span lang="en">heard</span> “{d.redFlag.phrase}”</span></div>
+          <button type="button" className="cbtn danger" onClick={() => reject("Sent to Emergency")} disabled={busy}><Bi hi="इमरजेंसी भेज दिया" en="Sent to Emergency" /></button>
         </div>
       )}
       <div className="ed-head">
-        <h2 id="ed-h">{d.fields.name || "Name not heard"}</h2>
-        <span className="meta">{d.lang === "hi" ? "Hindi" : "English"} · {d.speaker === "family" ? "family member spoke" : "patient spoke"} · {since(d.createdAt)}{d.demo ? " · demo" : ""}</span>
+        <h2 id="ed-h">{d.fields.name || <Bi hi="नाम नहीं सुना" en="Name not heard" />}</h2>
+        <span className="meta">{d.lang === "hi" ? "हिंदी" : d.lang === "en" ? "English" : d.lang} · {d.speaker === "family" ? <Bi hi="परिवार ने बोला" en="family member spoke" /> : <Bi hi="मरीज़ ने बोला" en="patient spoke" />} · {since(d.createdAt)}{d.demo ? " · डेमो / demo" : ""}</span>
       </div>
 
       <div className="rows" role="group" aria-label="Check the answers">
@@ -104,54 +109,54 @@ export function DraftEditor({ d, onDone, autoVerify }: { d: Draft; onDone: (e: E
           const id = `f-${r.k}`;
           return (
             <div key={r.k} className={need ? `crow ${need}` : "crow"}>
-              <label htmlFor={id}>{r.en}<small>{r.hi}</small></label>
+              <label htmlFor={id}>{r.hi}<small lang="en">{r.en}</small></label>
               {r.k === "gender" ? (
                 <select id={id} value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value as any })} ref={i === 0 ? (el) => { first.current = el; } : undefined}>
-                  <option value="">Not said</option><option value="F">Female</option><option value="M">Male</option>
+                  <option value="">नहीं बताया / Not said</option><option value="F">महिला / Female</option><option value="M">पुरुष / Male</option>
                 </select>
               ) : (
                 <input id={id} value={String(f[r.k] ?? "")} onChange={(e) => setF({ ...f, [r.k]: e.target.value })} autoComplete="off"
                   inputMode={r.k === "age" || r.k === "phone" ? "numeric" : undefined} className={r.k === "age" || r.k === "phone" ? "num" : undefined}
                   ref={i === 0 ? (el) => { first.current = el; } : undefined} />
               )}
-              <span className="flag">{need === "ask" ? "Ask the patient" : need === "check" ? "Check" : (r.k === "age" ? d.fields.age !== null : !!d.fields[r.k]) ? <I.Tick size={20} label="Heard clearly" /> : null}</span>
+              <span className="flag">{need === "ask" ? <Bi hi="मरीज़ से पूछिए" en="Ask the patient" /> : need === "check" ? <Bi hi="जाँचिए" en="Check" /> : (r.k === "age" ? d.fields.age !== null : !!d.fields[r.k]) ? <I.Tick size={20} label="साफ़ सुना / Heard clearly" /> : null}</span>
             </div>
           );
         })}
         <div className="crow">
-          <label htmlFor="f-dept">Department<small>विभाग</small></label>
+          <label htmlFor="f-dept">विभाग<small lang="en">Department</small></label>
           <select id="f-dept" value={dept} onChange={(e) => setDept(e.target.value)}>
-            {DEPARTMENTS.map((x) => <option key={x.id} value={x.id}>{x.en} · Room {x.room}</option>)}
+            {DEPARTMENTS.map((x) => <option key={x.id} value={x.id}>{x.hi} / {x.en} · कमरा {x.room}</option>)}
           </select>
-          <span className="flag muted">kiosk suggested {departmentById(d.departmentId).en}</span>
+          <span className="flag muted"><Bi hi={`किओस्क का सुझाव: ${departmentById(d.suggestedDepartmentId ?? d.departmentId).hi}`} en={`kiosk suggested ${departmentById(d.suggestedDepartmentId ?? d.departmentId).en}`} /></span>
         </div>
       </div>
 
       {(d.transcript.length > 0 || d.audioClips > 0) && (
         <details className="heard-log">
-          <summary>What the patient said ({d.transcript.length} {d.transcript.length === 1 ? "line" : "lines"}{d.audioClips ? `, ${d.audioClips} audio ${d.audioClips === 1 ? "clip" : "clips"}` : ""})</summary>
+          <summary>मरीज़ ने क्या कहा / What the patient said ({d.transcript.length} {d.transcript.length === 1 ? "line" : "lines"}{d.audioClips ? `, ${d.audioClips} audio ${d.audioClips === 1 ? "clip" : "clips"}` : ""})</summary>
           {d.audioClips > 0 && <Replay id={d.id} n={d.audioClips} />}
           <ol>{d.transcript.map((l, i) => <li key={i}>{l}</li>)}</ol>
-          <p className="muted-note">Audio is kept in server memory only and deleted when you print or reject, or after 30 minutes.</p>
+          <p className="muted-note"><Bi hi="आवाज़ सिर्फ़ सर्वर की मेमोरी में रहती है; छापने, रद्द करने या 30 मिनट बाद मिट जाती है।" en="Audio is kept in server memory only and deleted when you print or reject, or after 30 minutes." /></p>
         </details>
       )}
 
-      {autoVerify && <p className="demo-note" role="status">Demo: the clerk reads the answers, then presses Verify &amp; print (in {DEMO_CHECK_MS / 1000} s).</p>}
+      {autoVerify && <p className="demo-note" role="status">डेमो / Demo: the clerk reads the answers, then presses Verify &amp; print (in {DEMO_CHECK_MS / 1000} s).</p>}
       {err && <p className="err" role="alert">{err}</p>}
       <div className="ed-actions">
         {d.redFlag ? (
-          <button type="submit" className="cbtn" disabled={busy}><I.Printer size={22} />Not urgent after checking: print OPD token</button>
+          <button type="submit" className="cbtn" disabled={busy}><I.Printer size={22} /><Bi hi="जाँच में ज़रूरी नहीं: ओपीडी टोकन छापिए" en="Not urgent after checking: print OPD token" /></button>
         ) : (
-          <button type="submit" className="cbtn primary" disabled={busy}><I.Printer size={22} />Verify &amp; print token<kbd>Enter</kbd></button>
+          <button type="submit" className="cbtn primary" disabled={busy}><I.Printer size={22} /><Bi hi="जाँचकर टोकन छापिए" en="Verify & print token" /><kbd>Enter</kbd></button>
         )}
-        <span className="hint">Room {dep.room}, {dep.en}</span>
+        <span className="hint">कमरा {dep.room}, {dep.hi} / <span lang="en">Room {dep.room}, {dep.en}</span></span>
         {!rejecting ? (
-          <button type="button" className="cbtn ghost" onClick={() => setRejecting(true)}>Reject…</button>
+          <button type="button" className="cbtn ghost" onClick={() => setRejecting(true)}><Bi hi="रद्द करें…" en="Reject…" /></button>
         ) : (
           <span className="reject">
-            <input aria-label="Reason" placeholder="Reason (duplicate, test, left…)" value={reason} onChange={(e) => setReason(e.target.value)}
+            <input aria-label="कारण / Reason" placeholder="कारण / Reason (duplicate, test, left…)" value={reason} onChange={(e) => setReason(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); reject(reason); } }} autoFocus />
-            <button type="button" className="cbtn ghost" onClick={() => reject(reason)}>Reject</button>
+            <button type="button" className="cbtn ghost" onClick={() => reject(reason)}><Bi hi="रद्द" en="Reject" /></button>
           </span>
         )}
       </div>
@@ -177,7 +182,7 @@ function Replay({ id, n }: { id: string; n: number }) {
   };
   return (
     <button type="button" className="cbtn replay" onClick={play} aria-pressed={playing !== null}>
-      {playing === null ? `▶ Play the patient's voice (${n})` : `■ Stop (answer ${playing + 1} of ${n})`}
+      {playing === null ? <>▶ <Bi hi={`मरीज़ की आवाज़ सुनिए (${n})`} en="Play the patient's voice" /></> : <>■ <Bi hi={`रोकिए (${playing + 1}/${n})`} en={`Stop (answer ${playing + 1} of ${n})`} /></>}
     </button>
   );
 }

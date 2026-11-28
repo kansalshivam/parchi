@@ -26,6 +26,8 @@ export interface Draft {
   consentAt: number | null;
   /** the kiosk could not understand and called the clerk (K13) */
   helpRequested: boolean;
+  /** the kiosk's own department suggestion (kept when the clerk changes it) */
+  suggestedDepartmentId: string | null;
 }
 
 export interface Encounter {
