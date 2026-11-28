@@ -65,9 +65,12 @@
 .cbtn.ghost { margin-left: auto; }
 .reject .cbtn.ghost { margin-left: 0; }
 .cbtn kbd { font: inherit; font-size: var(--t1); font-weight: 600; border: 1px solid var(--on-brand-line); border-radius: 6px; padding: 0 6px; }
-.printed { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 14px; align-items: center; background: var(--primary-subtle); border: 1px solid var(--brand-green); border-radius: var(--r-m); padding: 14px 18px; max-width: 900px; margin-bottom: 16px; color: var(--text); }
+.printed { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; background: var(--primary-subtle); border: 1px solid var(--brand-green); border-radius: var(--r-m); padding: 14px 18px; max-width: 900px; margin-bottom: 16px; color: var(--text); }
 .printed b { display: block; font-size: var(--t4); }
 .printed span { font-size: var(--t2); }
+.printed > div { flex: 1 1 280px; min-width: 0; }
+.printed b .num { font-size: inherit; }
+.printed .cbtn.ghost { margin-left: 0; }
 
 /* ---- the printed parchi: hidden on screen, the only thing on paper ---- */
 .print-slip { display: none; }
@@ -106,7 +109,8 @@
 
 /* ---------------------------------------------------------------- phones and small tablets: list above the editor */
 @media (max-width: 900px) {
-  .clerk-grid { grid-template-columns: 1fr; }
+  .clerk-grid { grid-template-columns: 1fr; align-content: start; }
+  .rooms { margin-top: 4px; }
   .list { border-right: 0; border-bottom: 1px solid var(--border-subtle); padding: 12px 14px; gap: 8px; }
   /* on a phone or tablet the waiting list is one dropdown, so the editor stays in view */
   .list ul { display: none; }
@@ -119,10 +123,8 @@
   .crow { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
   .alert { grid-template-columns: auto 1fr; }
   .alert .cbtn { grid-column: 1 / -1; }
-  .printed { grid-template-columns: auto 1fr; }
-  .printed .cbtn { grid-column: span 1; }
 }
-a.cbtn { text-decoration: none; display: inline-flex; align-items: center; }
+a.cbtn { text-decoration: none; display: inline-flex; align-items: center; color: var(--text); }
 .pin-gate { margin: 48px auto; width: min(440px, calc(100% - 32px)); display: grid; gap: 12px; background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--r-m); padding: 24px; }
 .pin-gate h2 { font-size: var(--t4); }
 .pin-gate h2 small, .pin-gate label small { margin-left: 8px; font-size: var(--t1); font-weight: 400; color: var(--text-muted); }

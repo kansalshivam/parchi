@@ -46,7 +46,7 @@ export function DemoStage({ v, children }: { v: KioskView; children: ReactNode }
       <div className="demo-panels">
         <div className="demo-kiosk">{children}</div>
         <aside className="demo-clerk" aria-label="Clerk counter (live)">
-          <p className="demo-label" lang="en">Clerk counter, live: the same draft arrives here</p>
+          <p className="demo-label">क्लर्क काउंटर, लाइव / <span lang="en">Clerk counter, live: the same draft arrives here</span></p>
           <iframe ref={frame} src="/clerk?demo=1" title="Clerk counter" />
         </aside>
       </div>

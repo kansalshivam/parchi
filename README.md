@@ -21,6 +21,12 @@ docker compose up --build
 
 Open **http://localhost:8090** and pick a screen. For a demo, open **/kiosk** and **/clerk** side by side in Chrome.
 
+**No microphone, or no Hindi? Press "Watch a 60-second demo"** on the start page (or the kiosk). A scripted patient,
+Kamla Devi, 62, goes through the real kiosk flow (including a spoken name correction and a village choice) with the
+browser's real voice (sound on/off), while the real clerk screen beside it receives her draft and prints the token.
+It is labelled "DEMO, scripted voice" with an English caption for each step. It runs in about 55 seconds in our
+browser test. All screens also work on a phone or tablet (checked at 375×812 and 768×1024).
+
 | Screen | URL | Who uses it |
 |---|---|---|
 | Kiosk | `/kiosk` | Patient or family member, by voice (touch and typing also work) |
@@ -54,11 +60,24 @@ Without Docker: Node 22.13+ (`node:sqlite`), then `npm ci`, `npm run build`, `np
 5. **Queue board:** now calling and next three per room; a new call chimes and is spoken twice in Hindi.
    Emergency patients never appear on it.
 6. **Dashboard:** registrations, median time at the kiosk, emergencies, the share where the clerk had to ask,
+   the **wrong-department rate** (printed tokens where the clerk changed the kiosk's suggested department),
    registrations by department, languages, and a suggestion when one department's queue is far above the rest.
 7. **Other ways in:** "Type instead" form with on-screen keys (a floor kiosk has no keyboard: number pad for age and
    mobile, letters for name and problem, village suggestions as you type; still checked for danger signs), a touch
    number pad when the kiosk asks the age, the clerk help button, and an
    "ABHA app? Scan QR" panel that points smartphone users to the hospital's existing Scan & Share route.
+8. **When the network drops:** if the kiosk cannot reach the server, it keeps the patient's details on the kiosk
+   (text only, never audio; deleted once delivered or after 12 hours), says so honestly ("saved, the clerk will call
+   you"), and sends them again every few seconds with the same ID, so the server never makes a second copy. Tested by
+   stopping and restarting the server in the middle of a registration.
+9. **Hospital-system export:** after printing, the clerk can download the registration as a **FHIR R4-shaped Bundle**
+   (`GET /api/encounters/:id/fhir`: Organization + Patient + Encounter with the day's token, status from the queue,
+   stated age, language, danger-sign priority). It follows the R4 resource structure; it has not been run through an
+   official FHIR validator or an ABDM sandbox yet.
+10. **Clerk screen in Hindi and English** (Hindi first, for contract clerks), and an optional **clerk PIN**
+   (`CLERK_PIN`). Unset, the counter is open (fine for a demo). Set, the clerk's screen and every route that shows or
+   changes patient details need the PIN once per shift (an HttpOnly cookie; login limited to 10 tries a minute), and
+   the live feed sends patient details only to the clerk. The kiosk, queue board and dashboard stay open.
 
 ## Voice: free by default, premium when a hospital wants it
 
@@ -89,6 +108,7 @@ That proves Parchi's side; the real services' accuracy has not been measured yet
 | `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `bulbul:v3` / `shubh` | Sarvam voice (a speaker must belong to its model) |
 | `SARVAM_DAILY_CAP` | 1500 | Sarvam calls per day |
 | `SEED_DEMO` | 1 | Demo registrations on first start each day |
+| `CLERK_PIN` | empty | Optional PIN for the clerk counter and patient details (empty = open demo) |
 | `COUNTER_BASELINE_SECONDS` | empty | The hospital's own measured counter time, shown next to the kiosk time on the dashboard |
 | `HOSPITAL_NAME`, `HOSPITAL_NAME_HI` | District Hospital, Deoria | Shown on every screen and slip |
 | `PORT` (or `PARCHI_PORT` for Docker) | 8090 | Port |
@@ -109,11 +129,14 @@ That proves Parchi's side; the real services' accuracy has not been measured yet
 ## Built with
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
-tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 4,050 lines of app code and 1,180 lines of
-tests and test scripts, written for this hackathon. `npm test` runs 189 tests (parser, danger signs, routing, villages, the
-kiosk conversation, the API, token order under load, audio store, the Sarvam and Wispr proxies with stubs). `npm run e2e` (after `npm run build`,
-needs Python Playwright) drives the built app in a real browser with scripted speech: 17 checks from kiosk to clerk
-to queue board, audio replay, plus both Emergency paths. `npm run e2e:providers` adds 11 checks of the optional voice providers.
+tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 4,630 lines of app code (TypeScript) and
+1,600 lines of tests and test scripts, written for this hackathon. `npm test` runs 205 tests (parser, danger signs,
+routing, villages, the kiosk conversation, the API, token order under load, audio store, the Sarvam and Wispr proxies
+with stubs, the offline outbox, the FHIR export, the wrong-department rate, the clerk PIN and the filtered live feed).
+`npm run e2e` (after `npm run build`, needs Python Playwright) drives the built app in a real browser with scripted
+speech: 35 checks from kiosk to clerk to queue board, audio replay, both Emergency paths, the FHIR download, the judge
+demo, the server stopped and restarted mid-registration, and the clerk PIN. `npm run e2e:providers` adds 11 checks of
+the optional voice providers.
 
 ## Privacy and safety
 
@@ -125,15 +148,20 @@ to queue board, audio replay, plus both Emergency paths. `npm run e2e:providers`
 - The consent line is spoken and shown, and the time the patient agreed is stored with the registration.
 - Department suggestions are routing from a hospital-editable table, never a diagnosis.
 - The kiosk clears itself after each patient (20 s after the token, 2 min if waiting).
+- With `CLERK_PIN` set, names and details are visible only at the counter; the public board never shows names.
 
 ## Not in this prototype (roadmap, by choice)
 
 ABHA number / OTP lookup and creation and a camera (both left out on purpose: the patients Parchi serves often have
-neither a phone nor an ABHA), integration with the hospital's own system (the record is already shaped like a Scan &
-Share registration), village lists for other districts (same LGD source, one file per district).
+neither a phone nor an ABHA), a live connection to the hospital's own system (the FHIR-shaped export is the first step; no HMIS or ABDM sandbox
+has been tested), village lists for other districts (same LGD source, one file per district).
 
 ## Screens
 
 | Kiosk (portrait) | Clerk | Queue board | Dashboard |
 |---|---|---|---|
 | ![Kiosk portrait](docs/screens/kiosk-portrait.png) | ![Clerk](docs/screens/clerk.png) | ![Queue board](docs/screens/queue-board.png) | ![Dashboard](docs/screens/dashboard.png) |
+
+| Judge demo: scripted patient + live clerk (Hindi / English clerk labels) | Kiosk on a phone (test voice) |
+|---|---|
+| ![Judge demo](docs/screens/demo.png) | ![Kiosk on a phone](docs/screens/kiosk-phone.png) |

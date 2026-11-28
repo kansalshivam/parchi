@@ -100,7 +100,7 @@ function Clerk() {
             <label className="pick">
               <span>मरीज़ चुनिए<small lang="en">Choose a patient</small></span>
               <select value={sel ?? ""} onChange={(e) => { setSel(e.target.value); setPrinted(null); }}>
-                {drafts.map((d) => <option key={d.id} value={d.id}>{d.redFlag ? "⚠ ज़रूरी / URGENT: " : d.helpRequested ? "क्लर्क बुलाया / Asked for clerk: " : ""}{d.fields.name || "नाम नहीं सुना / Name not heard"}{d.fields.age !== null ? `, ${d.fields.age}y` : ""}{d.fields.village ? `, ${d.fields.village}` : ""}</option>)}
+                {drafts.map((d) => <option key={d.id} value={d.id}>{d.redFlag ? "⚠ ज़रूरी / URGENT: " : d.helpRequested ? "क्लर्क बुलाया / Asked for clerk: " : ""}{d.fields.name || "नाम नहीं सुना / Name not heard"}{d.fields.age !== null ? `, ${d.fields.age} साल` : ""}{d.fields.village ? `, ${d.fields.village}` : ""}</option>)}
               </select>
             </label>
           )}
