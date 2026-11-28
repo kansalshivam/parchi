@@ -100,3 +100,4 @@
 .muted-note { font-size: var(--t1); color: var(--text-muted); margin-top: 6px; }
 .item.helpme { border-color: var(--signal); background: var(--signal-subtle); }
 .item.helpme small { color: var(--signal-text); font-weight: 600; }
+.demo-note { margin-top: 12px; padding: 10px 14px; border-radius: var(--r-s); background: var(--stamp-subtle); color: var(--stamp-text); border: 2px solid var(--stamp); font-weight: 600; }

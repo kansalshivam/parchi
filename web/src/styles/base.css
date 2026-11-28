@@ -41,3 +41,6 @@ svg { flex: none; }
 .launch-tile small { font-size: var(--t1); color: var(--text-muted); }
 .launch-note { color: var(--text-muted); font-size: var(--t1); }
 .loading { padding: 40px; font-size: var(--t3); }
+.launch-demo { display: flex; align-items: center; gap: 18px; margin: 20px 0; padding: 18px 24px; border-radius: var(--r-l); border: 2px solid var(--stamp); background: var(--stamp-subtle); color: var(--stamp-text); text-decoration: none; }
+.launch-demo b { display: block; font-family: var(--font-display); font-size: var(--t3); font-weight: 700; }
+.launch-demo span span { display: block; font-size: var(--t1); color: var(--text); }

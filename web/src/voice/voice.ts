@@ -203,6 +203,60 @@ export class FakeSpeaker implements Speaker {
 
 export const testMode = () => typeof location !== "undefined" && new URLSearchParams(location.search).has("test");
 
+// ---------------------------------------------------------------- judge demo: a scripted patient (no microphone)
+/** The demo patient (Kamla Devi, 62). One line per listening turn, in the order the real kiosk asks.
+ *  The fourth line is "misheard" on purpose (कमल for कमला) so the demo shows a spoken correction. */
+export const DEMO_SCRIPT = [
+  "हिंदी",
+  "हाँ",
+  "नहीं",
+  "मेरा नाम कमल देवी है, उम्र बासठ साल, गाँव पथरदेवा, तीन दिन से पेट में दर्द और उल्टी हो रही है",
+  "नाम कमल देवी नहीं, कमला देवी",
+  "हाँ सही है",
+  "पहला",
+];
+
+/** Plays DEMO_SCRIPT as if heard: a short pause, the words appear one by one (as interim text), then the final line.
+ *  The rest of the kiosk cannot tell it from a microphone, so the demo runs the real flow unchanged. */
+export class DemoListener implements Listener {
+  private i = 0;
+  private timers: number[] = [];
+  constructor(private script: string[] = DEMO_SCRIPT, private pace = 1) {}
+  get finished() { return this.i >= this.script.length; }
+  start(_lang: Lang, h: ListenHandlers) {
+    this.stop();
+    const line = this.script[this.i++];
+    if (line === undefined) return; // script over: the kiosk just waits (the clerk side finishes the demo)
+    const words = line.split(" ");
+    const first = 900 * this.pace;
+    const step = Math.min(260, 2600 / words.length) * this.pace;
+    words.forEach((_, k) => this.timers.push(window.setTimeout(() => h.onInterim?.(words.slice(0, k + 1).join(" ")), first + k * step)));
+    this.timers.push(window.setTimeout(() => h.onFinal(line), first + words.length * step + 400 * this.pace));
+  }
+  stop() { this.timers.forEach((t) => clearTimeout(t)); this.timers = []; }
+  finish() { /* scripted */ }
+}
+
+/** Demo voice: the browser's real speech, or (sound off) a pause as long as the line would take, so the
+ *  captions stay readable. Every line is also recorded in window.__parchiSaid for the e2e check. */
+export class DemoSpeaker implements Speaker {
+  private real = new BrowserSpeaker();
+  private timer = 0;
+  private wake: (() => void) | null = null;
+  constructor(public muted: () => boolean) { (window as any).__parchiSaid = []; }
+  async speak(text: string, lang: Lang) {
+    (window as any).__parchiSaid.push(text);
+    if (!this.muted() && window.speechSynthesis) {
+      const t0 = Date.now();
+      await this.real.speak(text, lang);
+      if (Date.now() - t0 > 150) return; // it really spoke
+      // no voice installed or speech blocked: fall through to a silent pause of the same length
+    }
+    await new Promise<void>((r) => { this.wake = r; this.timer = window.setTimeout(r, Math.min(5000, 500 + text.length * 45)); });
+  }
+  cancel() { this.real.cancel(); clearTimeout(this.timer); this.wake?.(); this.wake = null; }
+}
+
 // ---------------------------------------------------------------- Sarvam (server proxy, T040)
 /**
  * Records one answer with MediaRecorder and sends it to /api/voice/stt (Saaras v4, codemix).

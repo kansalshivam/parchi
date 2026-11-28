@@ -15,10 +15,11 @@ export function Band({ hi, en, right }: { hi: string; en?: string; right?: React
 }
 
 /** Which voice the kiosk is using, so a judge or the clerk can see it at a glance. */
-export function ModeBadge({ voice }: { voice?: "browser" | "sarvam" | "wispr" | "test" }) {
+export function ModeBadge({ voice }: { voice?: "browser" | "sarvam" | "wispr" | "test" | "demo" }) {
   const cfg = useConfig();
   if (!cfg) return null;
   if (voice === "test") return <span className="pill">Test voice</span>;
+  if (voice === "demo") return <span className="pill" title="Judge demo: scripted patient, no microphone">डेमो आवाज़ · Demo voice</span>;
   const now = voice ?? cfg.stt;
   const label = now === "wispr" ? "Wispr Flow आवाज़" : now === "sarvam" ? "Sarvam आवाज़" : cfg.stt !== "browser" ? "Chrome आवाज़ (बैकअप)" : "Chrome आवाज़";
   const title = now === "wispr" ? "Listening by Wispr Flow (premium, server key set)" : now === "sarvam" ? "Speech by Sarvam (server key set)" : "Speech by the browser: free, no key needed";

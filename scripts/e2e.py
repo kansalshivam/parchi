@@ -127,6 +127,31 @@ def main():
             kiosk.click("form .btn.primary")
             kiosk.wait_for_selector(".kiosk.emergency", timeout=8000)
             check("typed danger sign goes to Emergency", True)
+
+            # 6. Judge demo: a scripted patient through the real kiosk, the real clerk screen beside it
+            dctx = b.new_context(viewport={"width": 1600, "height": 1000})
+            dctx.add_init_script("window.print = () => { window.__printed = (window.__printed || 0) + 1; };")
+            demo = dctx.new_page()
+            demo.goto(BASE + "/kiosk?demo=1")
+            demo.wait_for_selector(".demo-btn, .demo-tag")
+            # opened after a click (launcher) the demo starts by itself; opened cold it waits for the button
+            if demo.locator(".demo-tag").count() == 0:
+                demo.click(".demo-btn")
+            t0 = time.time()
+            demo.wait_for_selector(".demo-tag", timeout=5000)
+            check("demo is labelled as a demo", "DEMO" in demo.text_content(".demo-tag") and "Scripted voice" in demo.text_content(".demo-bar"))
+            demo.wait_for_function("document.querySelector('.heard q')?.textContent.includes('कमल देवी नहीं')", timeout=60000)
+            check("demo shows the scripted words as heard (incl. the spoken correction)", True)
+            demo.wait_for_selector(".token-big", timeout=90000)
+            secs = time.time() - t0
+            dtok = demo.text_content(".token-big").strip()
+            check(f"demo reaches the token through the real flow ({secs:.0f} s)", dtok.isdigit() and secs < 100, f"{dtok} {secs:.0f}s")
+            frame = demo.frame_locator("iframe")
+            check("clerk panel showed the demo note and printed the token", dtok in (frame.locator(".printed").text_content(timeout=5000) or ""))
+            check("no print dialog in the demo", demo.frames[1].evaluate("window.__printed || 0") == 0)
+            said = demo.evaluate("window.__parchiSaid.slice(-1)[0]")
+            check("demo speaks the token", dtok in said, said)
+            dctx.close()
             b.close()
     finally:
         server.terminate()

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { reduce, initialState, LISTENING_STEPS, type KioskEvent, type KioskState } from "../../../shared/kiosk-machine";
 import { say, P, type Lang } from "../../../shared/prompts";
 import { departmentById } from "../../../shared/departments";
-import { BrowserListener, BrowserSpeaker, FakeListener, FakeSpeaker, SarvamListener, SarvamSpeaker, testMode, beep, watchLevel, browserSttSupported as realSupported, type VoiceErrorCode } from "../voice/voice";
+import { BrowserListener, BrowserSpeaker, FakeListener, FakeSpeaker, DemoListener, DemoSpeaker, SarvamListener, SarvamSpeaker, testMode, beep, watchLevel, browserSttSupported as realSupported, type VoiceErrorCode } from "../voice/voice";
 import { api, useEvents, useConfig } from "../lib/api";
 import { startClip, silentWav, uploadClips, MAX_CLIPS } from "../voice/clips";
 import { VILLAGES } from "../data/villages";
@@ -11,7 +11,9 @@ import { VILLAGES } from "../data/villages";
 
 const ctx = { villages: VILLAGES, now: () => Date.now() };
 const TEST = testMode();
-const browserSttSupported = () => TEST || realSupported();
+const demoRequested = () => typeof location !== "undefined" && new URLSearchParams(location.search).has("demo");
+const demoNow = { on: false }; // set while the judge demo runs (scripted patient, no microphone)
+const browserSttSupported = () => TEST || demoNow.on || realSupported();
 
 function readbackLines(s: KioskState): string[] {
   const f = s.fields;
@@ -44,7 +46,13 @@ export interface KioskView {
   /** Stop listening now and use what was heard (speak button while listening). */
   finish: () => void;
   /** Which voice is in use now ("sarvam" falls back to "browser" after any Sarvam failure). */
-  voice: "browser" | "sarvam" | "wispr" | "test";
+  voice: "browser" | "sarvam" | "wispr" | "test" | "demo";
+  /** Judge demo (T-demo): a scripted patient runs through the real flow; labelled "demo" on screen. */
+  demo: boolean;
+  startDemo: () => void;
+  /** Sound on/off for the demo voice (off = a silent pause per line, captions only). */
+  muted: boolean;
+  setMuted: (m: boolean) => void;
   /** More languages (K2): offered only when the server can translate and speak them (Sarvam key set) */
   extraLanguagesOn: boolean;
   /** the patient's language when it is not Hindi/English (e.g. "ta-IN"); the kiosk then works in English inside */
@@ -64,11 +72,17 @@ export function useKiosk(): KioskView {
   const speaker = useRef<BrowserSpeaker | null>(null);
   const cfg = useConfig();
   const [sarvamDown, setSarvamDown] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const demoL = useRef<DemoListener | null>(null);
+  const demoS = useRef<DemoSpeaker | null>(null);
+  const [muted, setMutedState] = useState(() => new URLSearchParams(location.search).has("mute"));
+  const mutedRef = useRef(muted);
+  const setMuted = useCallback((m: boolean) => { mutedRef.current = m; setMutedState(m); if (m) demoS.current?.cancel(); }, []);
   // Free default: the browser's own speech. Optional upgrades when the server has a key: Wispr or Sarvam for
   // listening, Sarvam for the voice. Any failure falls back to the browser for the rest of the session.
-  const serverStt = !TEST && !sarvamDown && (cfg?.stt === "sarvam" || cfg?.stt === "wispr") ? cfg.stt : null;
+  const serverStt = !TEST && !demo && !sarvamDown && (cfg?.stt === "sarvam" || cfg?.stt === "wispr") ? cfg.stt : null;
   const useSarvam = serverStt !== null;
-  const useSarvamTts = !TEST && !sarvamDown && cfg?.tts === "sarvam";
+  const useSarvamTts = !TEST && !demo && !sarvamDown && cfg?.tts === "sarvam";
   const sarvamL = useRef<SarvamListener | null>(null);
   const sarvamS = useRef<SarvamSpeaker | null>(null);
   const sarvamRef = useRef(useSarvam);
@@ -77,7 +91,7 @@ export function useKiosk(): KioskView {
   ttsRef.current = useSarvamTts;
   const sttKind = useRef(serverStt);
   sttKind.current = serverStt;
-  const extraLanguagesOn = !TEST && !sarvamDown && cfg?.stt === "sarvam" && cfg?.tts === "sarvam";
+  const extraLanguagesOn = !TEST && !demo && !sarvamDown && cfg?.stt === "sarvam" && cfg?.tts === "sarvam";
   const [voiceLang, setVoiceLang] = useState<string | null>(null);
   const voiceLangRef = useRef<string | null>(null);
   voiceLangRef.current = voiceLang;
@@ -91,6 +105,7 @@ export function useKiosk(): KioskView {
   const endClip = (keep: boolean) => {
     const stop = clipStop.current;
     clipStop.current = null;
+    if (demoNow.on) return; // the demo has no microphone, so no audio to keep
     if (TEST) { if (keep) clips.current = [...clips.current, silentWav()].slice(-MAX_CLIPS); return; }
     stop?.().then((b) => { if (keep && b) clips.current = [...clips.current, b].slice(-MAX_CLIPS); });
   };
@@ -100,22 +115,25 @@ export function useKiosk(): KioskView {
 
   const dispatch = useCallback((e: KioskEvent) => {
     if (e.type === "START" || e.type === "RESET") { clips.current = []; setVoiceLang(null); voiceLangRef.current = null; }
+    if (e.type === "RESET" && demoNow.on) { demoNow.on = false; setDemo(false); demoL.current?.stop(); demoS.current?.cancel(); }
     if (e.type === "START") { clientId.current = crypto.randomUUID(); draftId.current = null; beepAnnounced.current = false; setError(browserSttSupported() ? null : "STT_UNSUPPORTED"); }
     listener.current.stop();
     speaker.current?.cancel();
     sarvamL.current?.stop();
     sarvamS.current?.cancel();
+    demoL.current?.stop();
+    demoS.current?.cancel();
     setInterim("");
     rawDispatch(e);
   }, []);
 
   // live level meter while the kiosk is in use
   useEffect(() => {
-    if (state.step === "idle" || TEST) return;
+    if (state.step === "idle" || TEST || demo) return;
     let stop = () => {};
     watchLevel((l) => { setLevel(l); if (l > maxLevel.current) maxLevel.current = l; }).then((s) => (stop = s));
     return () => stop();
-  }, [state.step === "idle"]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.step === "idle", demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // token assigned by the clerk → speak it
   useEvents((type, data) => {
@@ -126,10 +144,11 @@ export function useKiosk(): KioskView {
     const body = {
       clientId: clientId.current, lang: s.lang, speaker: s.speaker, fields: s.fields, confidence: s.confidence,
       clerkToAsk: s.clerkToAsk, departmentId: s.departmentId, transcript: s.transcript, startedAt: s.startedAt, finishedAt: s.finishedAt ?? Date.now(),
-      consentAt: s.consentAt ?? undefined, helpRequested: s.step === "help",
+      consentAt: s.consentAt ?? undefined, helpRequested: s.step === "help", demo: demoNow.on || undefined,
     };
     const d = await api<{ id: string; token: number | null; room: string }>("/drafts", { json: body });
     draftId.current = d.id;
+    if (demoNow.on) window.dispatchEvent(new CustomEvent("parchi-demo-draft", { detail: d.id })); // the clerk panel picks it up
     const mine = clips.current;
     clips.current = [];
     void uploadClips(d.id, mine); // the clerk can replay the answers; the text is enough if this fails
@@ -143,7 +162,7 @@ export function useKiosk(): KioskView {
     if (s.step === "idle") return;
     let cancelled = false;
     speaker.current ??= TEST ? (new FakeSpeaker() as unknown as BrowserSpeaker) : new BrowserSpeaker();
-    const sp = speaker.current;
+    const sp: { speak: (t: string, l: Lang) => Promise<void> } = demoNow.on ? (demoS.current ??= new DemoSpeaker(() => mutedRef.current)) : speaker.current;
     const lang: Lang = s.lang;
 
     (async () => {
@@ -186,7 +205,7 @@ export function useKiosk(): KioskView {
       if (s.step === "emergency" || s.step === "help") { try { await sendDraft(s); } catch { /* the clerk is told on screen */ } }
       if (["done", "declined", "emergency", "help", "waiting"].includes(s.step)) {
         // the screen clears itself for the next patient (no data left on screen: DPIA)
-        const wait = s.step === "emergency" ? 60_000 : s.step === "waiting" ? 120_000 : 20_000;
+        const wait = s.step === "emergency" ? 60_000 : s.step === "waiting" ? 120_000 : demoNow.on ? 45_000 : 20_000;
         setTimeout(() => { if (!cancelled && stateRef.current.step === s.step) dispatch({ type: "RESET" }); }, wait);
         return;
       }
@@ -197,22 +216,22 @@ export function useKiosk(): KioskView {
         if (cancelled) return;
         setListening(true);
         maxLevel.current = 0;
-        if (!TEST) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
+        if (!TEST && !demoNow.on) { const stop = await startClip(); if (cancelled) { void stop(); return; } clipStop.current = stop; }
         const extra = voiceLangRef.current;
-        const L = extra && sarvamRef.current
+        const L = demoNow.on ? demoL.current! : extra && sarvamRef.current
           ? new SarvamListener("/api/voice/stt?mode=translate") // their language in, English text out
           : sarvamRef.current
             ? (sarvamL.current ??= sttKind.current === "wispr" ? new SarvamListener("/api/voice/wispr", true) : new SarvamListener())
             : listener.current;
         if (extra && sarvamRef.current) sarvamL.current = L as SarvamListener;
         L.start((extra ?? lang) as Lang, {
-          onInterim: setInterim,
-          onFinal: (t) => { endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
+          onInterim: (t) => { setInterim(t); if (demoNow.on) setLevel(0.35 + Math.random() * 0.5); },
+          onFinal: (t) => { if (demoNow.on) setLevel(0); endClip(true); setListening(false); setInterim(t); rawDispatch({ type: "HEARD", text: t }); },
           onSilence: () => {
             endClip(false);
             setListening(false);
             // some sound but too faint to recognise: ask them to come closer (K13), then the usual re-prompt
-            const faint = !TEST && maxLevel.current > 0.02 && maxLevel.current < 0.08;
+            const faint = !TEST && !demoNow.on && maxLevel.current > 0.02 && maxLevel.current < 0.08;
             if (faint) void sp.speak(say("closer", lang), lang);
             setTimeout(() => !cancelled && rawDispatch({ type: "SILENCE" }), 7000);
           },
@@ -228,7 +247,7 @@ export function useKiosk(): KioskView {
         });
       }
     })();
-    return () => { cancelled = true; listener.current.stop(); sarvamL.current?.stop(); if (clipStop.current) endClip(false); setListening(false); };
+    return () => { cancelled = true; listener.current.stop(); sarvamL.current?.stop(); demoL.current?.stop(); if (clipStop.current) endClip(false); setListening(false); };
   }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const promptText = state.step === "idle" ? "" : say(state.prompt.id in P ? state.prompt.id : "welcome", state.lang, {
@@ -236,9 +255,20 @@ export function useKiosk(): KioskView {
     dept: state.departmentId ? (state.lang === "hi" ? departmentById(state.departmentId).hi : departmentById(state.departmentId).en) : "",
   });
 
-  const repeat = useCallback(() => { listener.current.stop(); speaker.current?.cancel(); sarvamL.current?.stop(); sarvamS.current?.cancel(); setInterim(""); setNudge((n) => n + 1); }, []);
+  const repeat = useCallback(() => { if (demoNow.on) return; listener.current.stop(); speaker.current?.cancel(); sarvamL.current?.stop(); sarvamS.current?.cancel(); setInterim(""); setNudge((n) => n + 1); }, []);
   const finish = useCallback(() => { listener.current.finish(); sarvamL.current?.finish(); }, []);
-  const voice: KioskView["voice"] = TEST ? "test" : serverStt ?? "browser";
+  const voice: KioskView["voice"] = demo ? "demo" : TEST ? "test" : serverStt ?? "browser";
+  const startDemo = useCallback(() => {
+    demoNow.on = true;
+    setDemo(true);
+    demoL.current = new DemoListener();
+    dispatch({ type: "START", at: Date.now() });
+  }, [dispatch]);
+  // /kiosk?demo opened from a click (the launcher button): start straight away; speech needs that click
+  useEffect(() => {
+    if (demoRequested() && (navigator as any).userActivation?.hasBeenActive) startDemo();
+    return () => { demoNow.on = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseExtra = useCallback((code: string) => { setVoiceLang(code); voiceLangRef.current = code; dispatch({ type: "CHOOSE", value: "en" }); }, [dispatch]);
 
   // show the question in the patient's language too
@@ -251,5 +281,5 @@ export function useKiosk(): KioskView {
   }, [voiceLang, promptText]);
   const display = voiceLang && shown?.src === promptText ? shown.text : promptText;
 
-  return { state, interim, level, speaking, listening, error, dispatch, promptText: display, repeat, finish, voice, extraLanguagesOn, voiceLang, chooseExtra };
+  return { state, interim, level, speaking, listening, error, dispatch, promptText: display, repeat, finish, voice, extraLanguagesOn, voiceLang, chooseExtra, demo, startDemo, muted, setMuted };
 }

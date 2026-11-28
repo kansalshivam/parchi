@@ -37,7 +37,11 @@ function needsCheck(d: Draft, k: EditableKey) {
   return null;
 }
 
-function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) => void }) {
+const DEMO = typeof location !== "undefined" && new URLSearchParams(location.search).has("demo");
+/** Seconds the demo clerk "checks" before pressing Verify & print. */
+const DEMO_CHECK_MS = 5000;
+
+function DraftEditor({ d, onDone, autoVerify }: { d: Draft; onDone: (e: Encounter | null) => void; autoVerify?: boolean }) {
   const [f, setF] = useState(() => ({ ...d.fields, age: d.fields.age === null ? "" : String(d.fields.age) }));
   const [dept, setDept] = useState(d.departmentId);
   const [busy, setBusy] = useState(false);
@@ -47,7 +51,8 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
   const first = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
 
   useEffect(() => { setF({ ...d.fields, age: d.fields.age === null ? "" : String(d.fields.age) }); setDept(d.departmentId); setErr(""); setRejecting(false); }, [d.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { first.current?.focus(); }, [d.id]);
+  // the demo panel must not pull the page or the keyboard away from the kiosk
+  useEffect(() => { if (!DEMO) first.current?.focus(); }, [d.id]);
 
   // the unsure fields first, so the clerk's eye lands on them (research/23 §4.3)
   const ordered = [...ROWS].sort((a, b) => Number(!needsCheck(d, a.k)) - Number(!needsCheck(d, b.k)));
@@ -72,6 +77,15 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
     try { await api(`/drafts/${d.id}/reject`, { method: "POST", json: { reason: why } }); onDone(null); }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
+
+  // judge demo: the clerk screen presses Verify & print by itself for the demo kiosk's own draft only
+  const verifyRef = useRef(verify);
+  verifyRef.current = verify;
+  useEffect(() => {
+    if (!autoVerify) return;
+    const t = setTimeout(() => verifyRef.current(), DEMO_CHECK_MS);
+    return () => clearTimeout(t);
+  }, [autoVerify, d.id]);
 
   const dep = departmentById(dept);
   return (
@@ -126,6 +140,7 @@ function DraftEditor({ d, onDone }: { d: Draft; onDone: (e: Encounter | null) =>
         </details>
       )}
 
+      {autoVerify && <p className="demo-note" role="status">Demo: the clerk reads the answers, then presses Verify &amp; print (in {DEMO_CHECK_MS / 1000} s).</p>}
       {err && <p className="err" role="alert">{err}</p>}
       <div className="ed-actions">
         {d.redFlag ? (
@@ -181,6 +196,16 @@ export default function Clerk() {
   const [queue, setQueue] = useState<QueueRow[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [printed, setPrinted] = useState<Encounter | null>(null);
+  const [demoId, setDemoId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!DEMO) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.data?.type !== "parchi-demo-draft" || typeof e.data.id !== "string") return;
+      setDemoId(e.data.id); setSel(e.data.id); setPrinted(null);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
 
   const refresh = useCallback(() => { api<Draft[]>("/drafts").then(setDrafts).catch(() => {}); }, []);
   const online = useEvents((type, data) => {
@@ -191,10 +216,10 @@ export default function Clerk() {
   useEffect(() => { document.documentElement.dataset.theme = "light"; document.documentElement.lang = "en"; }, []);
 
   const current = drafts.find((d) => d.id === sel) ?? null;
-  useEffect(() => { if (!current && drafts.length && !printed) setSel(drafts[0].id); }, [drafts, current, printed]);
+  useEffect(() => { if (!current && drafts.length && !printed && !(sel && sel === demoId)) setSel(drafts[0].id); }, [drafts, current, printed, sel, demoId]);
 
   const done = (e: Encounter | null) => {
-    if (e) { setPrinted(e); setTimeout(() => window.print(), 50); }
+    if (e) { setPrinted(e); if (!DEMO) setTimeout(() => window.print(), 50); } // the demo shows the slip instead of a print dialog
     setSel(null);
     refresh();
   };
@@ -242,10 +267,10 @@ export default function Clerk() {
               <I.Printer size={36} />
               <div><b>Token <span className="num">{printed.token}</span> printed</b><span>{printed.patient.patient.name} → Room {printed.room}, {printed.department.en}. The kiosk is saying the number.</span></div>
               <button type="button" className="cbtn" onClick={() => window.print()}>Reprint</button>
-              <button type="button" className="cbtn primary" onClick={() => { setPrinted(null); if (drafts[0]) setSel(drafts[0].id); }} autoFocus>Next patient</button>
+              <button type="button" className="cbtn primary" onClick={() => { setPrinted(null); if (drafts[0]) setSel(drafts[0].id); }} autoFocus={!DEMO}>Next patient</button>
             </div>
           )}
-          {current ? <DraftEditor key={current.id} d={current} onDone={done} /> : !printed && <p className="empty big">Select a registration on the left.</p>}
+          {current ? <DraftEditor key={current.id} d={current} onDone={done} autoVerify={DEMO && current.id === demoId && current.demo} /> : !printed && <p className="empty big">Select a registration on the left.</p>}
           {printed && <PrintSlip e={printed} hospital={hospital} />}
         </section>
       </div>

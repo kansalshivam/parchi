@@ -32,3 +32,5 @@ export const Chart = (p: P) => <Icon {...p}><path d="M4 20V4M4 20h16M8 16v-5M12 
 export const Back = (p: P) => <Icon strokeWidth={2.2} {...p}><path d="M15 5l-7 7 7 7" /></Icon>;
 export const Phone = (p: P) => <Icon {...p}><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></Icon>;
 export const Close = (p: P) => <Icon strokeWidth={2.2} {...p}><path d="M6 6l12 12M18 6L6 18" /></Icon>;
+export const Play = (p: P) => <Icon strokeWidth={2} {...p}><circle cx="12" cy="12" r="9" /><path d="M10 8.5v7l6-3.5z" /></Icon>;
+export const Mute = (p: P) => <Icon strokeWidth={2} {...p}><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></Icon>;

@@ -23,6 +23,10 @@ function Launcher() {
       <Band hi="पर्ची" en="Parchi: OPD registration by voice" right={<ModeBadge />} />
       <section className="launch-body">
         <h2>कौन-सी स्क्रीन खोलें?<span lang="en">Open a screen. For a demo, open the kiosk and the clerk counter side by side.</span></h2>
+        <Link to="/kiosk?demo=1" className="launch-demo">
+          <I.Play size={40} />
+          <span><b>देखिए कैसे काम करता है</b><span lang="en">Watch a 60-second demo: a scripted patient uses the real kiosk while the clerk screen fills in beside it. No microphone needed; labelled as a demo.</span></span>
+        </Link>
         <ul className="launch-tiles">
           {TILES.map((t) => (
             <li key={t.to}>

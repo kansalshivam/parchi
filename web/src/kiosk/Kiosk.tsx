@@ -11,6 +11,7 @@ import { Slip } from "./Slip";
 import { TypeForm, AbhaPanel } from "./Panels";
 import { NumberEntry } from "./Keypad";
 import { Dock, HelpButton, FastPaths } from "./Dock";
+import { DemoStage } from "./Demo";
 import { EXTRA_LANGUAGES } from "../../../shared/languages";
 import * as I from "../ui/icons";
 import "../styles/kiosk.css";
@@ -156,6 +157,11 @@ function Sign({ v, calm, children }: { v: KioskView; calm?: boolean; children?: 
 // ---------------------------------------------------------------- the screen
 export default function Kiosk() {
   const v = useKiosk();
+  const screen = <KioskScreen v={v} />;
+  return v.demo ? <DemoStage v={v}>{screen}</DemoStage> : screen;
+}
+
+function KioskScreen({ v }: { v: KioskView }) {
   const s = v.state;
   const L = s.lang;
   const [panel, setPanel] = useState<"none" | "type" | "abha">("none");
@@ -185,6 +191,9 @@ export default function Kiosk() {
             <p>पर्ची बनवाने के लिए छुइए, फिर बोलिए।</p>
             <p className="en" lang="en">Touch to start, then speak. Hindi or English.</p>
             {v.error === "STT_UNSUPPORTED" && <p className="heard" role="alert"><I.Alert size={22} />{ERRORS.STT_UNSUPPORTED.hi}</p>}
+            <button type="button" className="demo-btn" onClick={v.startDemo}>
+              <I.Play size={28} /><span>देखिए कैसे काम करता है<small lang="en">Watch a 60-second demo (scripted voice, no microphone)</small></span>
+            </button>
           </section>
           <div className="dock idle with-help">
             <FastPaths lang="hi" onType={() => setPanel("type")} onAbha={() => setPanel("abha")} />
