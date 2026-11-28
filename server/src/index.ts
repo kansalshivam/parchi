@@ -8,7 +8,7 @@ import { openDb, type DB } from "./db.js";
 import { Registry } from "./service.js";
 import { EventHub } from "./events.js";
 import { apiRoutes, type RouteOptions } from "./routes.js";
-import { seedDemo } from "./seed.js";
+import { seedDemo, keepDemoSeeded } from "./seed.js";
 import { AudioStore } from "./audio.js";
 import { clerkAuth } from "./clerk-auth.js";
 
@@ -36,7 +36,7 @@ export function createApp(db: DB = openDb(path.join(config.dataDir, "parchi.db")
   const audio = opts.audio ?? new AudioStore();
   const hub = new EventHub(db, () => ({ drafts: registry.openDrafts().map((d) => ({ ...d, audioClips: audio.count(d.id) })), queue: registry.queue(), stats: registry.stats(), config: { ...publicConfig(), clerkPin: auth.on } }), auth.isClerk);
   app.locals.registry = registry;
-  if (opts.seed) seedDemo(db, registry);
+  if (opts.seed) { seedDemo(db, registry); keepDemoSeeded(db, registry); }
   app.locals.hub = hub;
   app.locals.audio = audio;
   app.use("/api", apiRoutes(registry, hub, { ...opts, audio, auth }));

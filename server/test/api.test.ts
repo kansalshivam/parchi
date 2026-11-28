@@ -157,4 +157,10 @@ test("demo seed: tokens, a called patient, pending and one emergency; runs once 
   assert.equal(open[0].status, "emergency");
   assert.ok(open.every((d) => d.demo));
   assert.ok(reg.queue().some((q) => q.nowCalling));
+  // next day on a server that stayed up: yesterday's open demo rows are closed and today's are seeded again
+  db.exec("UPDATE drafts SET created_at = created_at - 86400000");
+  assert.ok(seedDemo(db, reg) >= 12, "seeds again on a new day");
+  const today = reg.openDrafts();
+  assert.equal(today.length, open.length, "only today's open demo rows are on the clerk list");
+  assert.ok(today.every((d) => Date.now() - d.createdAt < 86400000));
 });

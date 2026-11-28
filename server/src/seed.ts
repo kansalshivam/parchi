@@ -25,10 +25,20 @@ const PENDING: typeof PEOPLE = [
   { name: "दीनानाथ", age: 67, gender: "M", village: "", complaint: "सांस फूलना नहीं, खांसी", duration: "10 दिन", dept: "medicine", secs: 131, lang: "hi", ask: ["village"] },
 ];
 
+/** Keep demo data present every day on a server that stays up for days (e.g. a kept-awake free host). */
+export function keepDemoSeeded(db: DB, reg: Registry, everyMs = 60 * 60 * 1000) {
+  const t = setInterval(() => { try { seedDemo(db, reg); } catch (e) { console.error("demo seed failed", e); } }, everyMs);
+  t.unref();
+  return t;
+}
+
 export function seedDemo(db: DB, reg: Registry, at = Date.now()) {
   const day = kolkataDay(at);
-  const has = db.prepare("SELECT COUNT(*) AS n FROM drafts WHERE created_at >= ?").get(new Date(`${day}T00:00:00+05:30`).getTime()) as { n: number };
+  const dayStart = new Date(`${day}T00:00:00+05:30`).getTime();
+  const has = db.prepare("SELECT COUNT(*) AS n FROM drafts WHERE created_at >= ?").get(dayStart) as { n: number };
   if (has.n > 0) return 0;
+  // a new day on a long-running server: close yesterday's unfinished demo rows so the clerk list shows only today's
+  db.prepare("UPDATE drafts SET status = 'rejected', reject_reason = 'demo data from an earlier day' WHERE demo = 1 AND status IN ('pending', 'emergency') AND created_at < ?").run(dayStart);
   let n = 0;
   const make = (p: (typeof PEOPLE)[number], i: number) => {
     const startedAt = at - (PEOPLE.length + PENDING.length - i) * 4 * 60_000;

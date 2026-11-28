@@ -1,6 +1,8 @@
-# Render Blueprint (decision D-06): one free Docker web service with HTTPS.
-# Free services sleep after 15 min idle (first open then takes about a minute) and keep no disk:
-# the database starts fresh on each deploy or wake, and demo rows are seeded so the screens are not empty.
+# Render Blueprint (decision D-06): one free Docker web service with HTTPS (Chrome needs HTTPS for the microphone).
+# Free services sleep after 15 min without inbound traffic (waking takes about a minute): an UptimeRobot check on
+# /api/health every 5 minutes keeps it awake. Free services keep no disk: the SQLite database starts fresh on each
+# deploy, restart or wake, and demo rows (marked demo) are seeded so the screens are not empty.
+# Checked against render.com/docs (free, web-services, blueprint-spec) on 28 Nov 2026.
 services:
   - type: web
     name: parchi
@@ -8,12 +10,14 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    autoDeploy: true
+    autoDeployTrigger: commit # redeploy on every push to main (replaces the deprecated autoDeploy)
     envVars:
       - key: WISPR_API_KEY
         sync: false
       - key: SARVAM_API_KEY
         sync: false # set in the Render dashboard if wanted; never in git
+      - key: PORT
+        value: "8090" # Render's default is 10000; the image and its health check use 8090
       - key: SEED_DEMO
         value: "1"
       - key: SARVAM_DAILY_CAP
