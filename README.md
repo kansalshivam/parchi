@@ -11,6 +11,9 @@ cannot read or type, people without a smartphone, patients from other states.
 
 ![Kiosk on a wall tablet, asking which village](docs/screens/kiosk-tablet.png)
 
+**Try it live: https://parchi-z7gb.onrender.com** (Render free plan, kept awake for judging; the first open after a
+long idle can take about a minute; the database there is demo data and starts fresh after any restart).
+
 ## Start it (one command, no keys needed)
 
 ```bash
