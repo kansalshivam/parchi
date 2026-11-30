@@ -76,8 +76,9 @@
 .full h2 { font-family: var(--font-display); font-size: var(--t5); font-weight: 700; line-height: 1.12; text-wrap: balance; }
 .full p { font-size: var(--t3); max-width: 30ch; }
 .full p.en { font-size: var(--t2); color: var(--text-muted); max-width: 40ch; }
-.start { width: min(520px, 90vw); aspect-ratio: 1; border-radius: 50%; border: 0; background: var(--brand-green); color: var(--on-primary); display: grid; place-items: center; align-content: center; gap: 10px; box-shadow: 0 0 0 18px var(--brand-green-tint); }
-.start b { font-family: var(--font-display); font-size: calc(var(--t5) * 1.4); line-height: 1; }
+.start { width: clamp(170px, min(90vw, calc(100vh - 640px)), 520px); aspect-ratio: 1; border-radius: 50%; border: 0; background: var(--brand-green); color: var(--on-primary); display: grid; place-items: center; align-content: center; gap: 10px; box-shadow: 0 0 0 18px var(--brand-green-tint); }
+.start b { font-family: var(--font-display); font-size: min(calc(var(--t5) * 1.4), 9vh); line-height: 1; }
+.start svg { width: clamp(40px, 9vh, 96px); height: auto; }
 .start span { font-size: var(--t3); }
 .emergency { background: var(--danger); color: var(--on-primary); }
 .emergency .full p.en { color: var(--on-primary); }
