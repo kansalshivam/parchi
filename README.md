@@ -140,7 +140,7 @@ clerk's laptop, Wispr Flow can dictate into the "Type instead" form and every cl
 
 React 19 + Vite, Express 5, Node's built-in SQLite (`node:sqlite`), Server-Sent Events, plain CSS with design
 tokens, self-hosted Anek Devanagari + Mukta fonts (OFL), `qrcode`. About 4,630 lines of app code (TypeScript) and
-1,600 lines of tests and test scripts, written for this hackathon. `npm test` runs 205 tests (parser, danger signs,
+1,600 lines of tests and test scripts, written for this hackathon. `npm test` runs 209 tests (parser, danger signs,
 routing, villages, the kiosk conversation, the API, token order under load, audio store, the Sarvam and Wispr proxies
 with stubs, the offline outbox, the FHIR export, the wrong-department rate, the clerk PIN and the filtered live feed).
 `npm run e2e` (after `npm run build`, needs Python Playwright) drives the built app in a real browser with scripted
