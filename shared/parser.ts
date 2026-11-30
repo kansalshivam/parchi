@@ -75,6 +75,20 @@ const AGREE_F = W("ki", "की", "aayi", "आई");
 const AM = W("hu", "hun", "hoon", "हूं", "हूँ", "hai", "है");
 const SELF_I = W("main", "मैं", "mai");
 const FROM = W("from");
+// Self-correction mid-answer: "21, nahi 22", "Kamla, no, Komal", "sorry, 22". The value after the last one wins.
+const CORRECTION = W("nahi", "nahin", "नहीं", "नही", "no", "not", "नो", "sorry", "सॉरी", "matlab", "मतलब", "galat", "गलत");
+
+/** The words after the speaker's last self-correction ("meri umr 21, nahi 22 hai" gives "22 hai"), or null. */
+export function afterLastCorrection(text: string): string | null {
+  const ts = tokens(text);
+  for (let k = ts.length - 2; k >= 0; k--) if (CORRECTION.has(ts[k].f)) return join(ts.slice(k + 1));
+  return null;
+}
+
+/** True when the text names a symptom or body part (tells "nahi, kuch nahi" apart from a real complaint). */
+export function hasSymptom(text: string): boolean {
+  return tokens(text).some((t) => SYMPTOM.has(t.f));
+}
 const SE = W("se", "से");
 const CAME = W("aaya", "आया", "aayi", "आई", "aaye", "आए", "hoon", "हूं", "hu", "aate", "आते");
 
@@ -235,6 +249,23 @@ export function parseRegistration(text: string, villages: Village[] = []): Parse
     }
   }
 
+  // "umar 21, nahi 22": a correction word right after the age number replaces it
+  if (fields.age !== null) {
+    const raws = ts.map((t) => t.raw);
+    for (let k = 1; k + 1 < ts.length; k++) {
+      if (!CORRECTION.has(ts[k].f)) continue;
+      const back = YEARS.has(ts[k - 1].f) ? k - 2 : k - 1;
+      if (back < 0 || !used.has(back)) continue;
+      const prev = parseNumberAt(raws, back);
+      const hit = parseNumberAt(raws, k + 1);
+      if (prev && prev.value === fields.age && hit && hit.value > 0 && hit.value <= 110) {
+        fields.age = hit.value;
+        for (let q = k; q <= k + hit.used; q++) used.add(q);
+        if (ts[k + 1 + hit.used] && YEARS.has(ts[k + 1 + hit.used].f)) used.add(k + 1 + hit.used);
+      }
+    }
+  }
+
   // village: "gaon Barhaj" or "Barhaj gaon se"
   for (let k = 0; k < ts.length; k++) {
     if (VILLAGE_CUE.has(ts[k].f)) {
@@ -327,6 +358,7 @@ export function parseRegistration(text: string, villages: Village[] = []): Parse
   const LEAD = W("aur", "और", "and", "mujhe", "मुझे", "unko", "उनको", "unhe", "उन्हें", "inko", "isko", "hai", "है", "se", "से", "ko", "को", "i", "have");
   while (cplx.length && LEAD.has(cplx[0].f)) cplx = cplx.slice(1);
   while (cplx.length && FILLER_TAIL.has(cplx[cplx.length - 1].f)) cplx = cplx.slice(0, -1);
+  if (!cplx.some((t) => !STOP.has(t.f) && !CORRECTION.has(t.f) && !FILLER_TAIL.has(t.f))) cplx = []; // "mera" or "nahi" alone is not a complaint
   const complaint = join(cplx).trim();
   if (complaint && cplx.length >= 1 && !findNumbers(complaint).length || (complaint && cplx.length >= 2)) {
     fields.complaint = complaint;
@@ -348,7 +380,9 @@ export function parseSingleField(field: FieldName, text: string): Partial<Fields
   if (!t) return {};
   switch (field) {
     case "age": {
-      const nums = findNumbers(t).filter((x) => x > 0 && x <= 110);
+      const tail = afterLastCorrection(t);
+      const after = tail ? findNumbers(tail).filter((x) => x > 0 && x <= 110) : [];
+      const nums = after.length ? after : findNumbers(t).filter((x) => x > 0 && x <= 110);
       return nums.length ? { age: nums[0] } : {};
     }
     case "phone": {
@@ -362,6 +396,9 @@ export function parseSingleField(field: FieldName, text: string): Partial<Fields
       return {};
     }
     default: {
+      // "Kamla, nahi, Komal": keep what came after the correction (not for complaints: "neend nahi aati")
+      const tail = field !== "complaint" ? afterLastCorrection(t) : null;
+      if (tail && tail.trim() && tail !== t) { const q = parseSingleField(field, tail); if (Object.keys(q).length) return q; }
       // the whole answer, minus a leading cue ("naam Kamla", "gaon Barhaj hai")
       const full = parseRegistration(t).fields;
       if (full[field]) return { [field]: full[field] } as Partial<Fields>;

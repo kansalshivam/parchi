@@ -126,6 +126,12 @@
 .qr svg { width: 100%; height: 100%; }
 @media (orientation: landscape) and (max-height: 900px) {
   .kiosk > .dock.idle { grid-column: 1 / -1; padding: 12px 32px 20px; }
+  /* a full-width screen with a bottom bar (start screen): keep the middle in its own row so the bar can never
+     sit on top of it, and size the big button from the window height so everything fits without scrolling */
+  .kiosk > .full:has(+ .dock) { grid-row: 3; padding: 16px 32px; gap: 12px; }
+  .kiosk > .full:has(+ .dock) .start { width: clamp(150px, calc(100vh - 470px), 420px); box-shadow: 0 0 0 12px var(--brand-green-tint); }
+  .kiosk > .full:has(+ .dock) .start svg { width: clamp(40px, 9vh, 96px); height: auto; }
+  .kiosk > .full:has(+ .dock) .demo-btn { margin-top: 4px; }
   .kiosk > .body > .sign.done { grid-row: 3 / span 2; margin-bottom: 20px; }
 }
 

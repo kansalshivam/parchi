@@ -1,4 +1,4 @@
-import { parseRegistration, parseSingleField, missingFields, EMPTY_FIELDS, type Fields, type FieldName } from "./parser.js";
+import { parseRegistration, parseSingleField, hasSymptom, missingFields, EMPTY_FIELDS, type Fields, type FieldName } from "./parser.js";
 import { redFlags, type RedFlag } from "./redflags.js";
 import { suggestDepartment } from "./routing.js";
 import { matchVillage, villageName, type Village } from "./villages.js";
@@ -106,12 +106,39 @@ function failAttempt(s: KioskState): KioskState {
 
 const FIELD_WORDS: Array<[FieldName, string[]]> = [
   ["name", ["naam", "नाम", "name"]],
-  ["age", ["umar", "umra", "उम्र", "उमर", "age", "saal", "साल"]],
+  ["age", ["umar", "umra", "umr", "उम्र", "उमर", "आयु", "aayu", "age", "saal", "साल"]],
   ["village", ["gaon", "गांव", "गाँव", "village", "gram", "ग्राम"]],
   ["district", ["zila", "jila", "जिला", "ज़िला", "district"]],
   ["phone", ["phone", "फोन", "mobile", "मोबाइल", "number", "नंबर"]],
-  ["complaint", ["takleef", "तकलीफ", "तकलीफ़", "problem", "dikkat", "दिक्कत", "dard", "दर्द"]],
+  ["complaint", ["takleef", "तकलीफ", "तकलीफ़", "problem", "dikkat", "दिक्कत", "dard", "दर्द", "bimari", "beemari", "बीमारी", "बिमारी", "shikayat", "शिकायत", "pareshani", "परेशानी", "complaint", "illness", "disease"]],
 ];
+
+// Words that only say "I want to change it" ("bimari badalni hai", "change the age"), with no new value.
+const CHANGE_WORDS = new Set(["change", "badal", "badlo", "badalna", "badalni", "badalne", "badliye", "बदल", "बदलो", "बदलना", "बदलनी", "बदलने", "बदलिए",
+  "sahi", "सही", "theek", "thik", "ठीक", "galat", "गलत", "karna", "करना", "karni", "करनी", "karo", "करो", "kariye", "करिए", "hai", "है", "chahta", "चाहता",
+  "chahti", "चाहती", "chahiye", "चाहिए", "want", "to", "i", "the", "my", "mera", "मेरा", "meri", "मेरी", "mere", "मेरे", "mujhe", "मुझे", "please", "wrong", "fix", "correct",
+  "edit", "update", "nahi", "नहीं", "नही", "no", "नो", "ko", "को", "dobara", "दोबारा", "phir", "फिर", "se", "से", "is", "it", "of", "ka", "का", "ki", "की", "ke", "के", "aur", "और",
+  "ji", "जी", "wala", "वाला", "wali", "वाली", "hoon", "हूं", "hu", "chahunga", "चाहूंगा", "chahungi", "चाहूंगी", "batana", "बताना", "badalwana", "बदलवाना", "dena", "देना",
+  "aapne", "आपने", "suna", "सुना", "likha", "लिखा", "wrongly", "please", "hai.", "a", "want", "would", "like"].map((w) => fold(normalize(w))));
+
+/** "nahi, bimari badalni hai" / "change the age": the field to ask again (no new value given). */
+export function fieldToChange(text: string): FieldName | null {
+  const words = fold(normalize(text)).split(" ").filter(Boolean);
+  for (const [field, cues] of FIELD_WORDS) {
+    const folded = cues.map((c) => fold(normalize(c)));
+    if (!words.some((w) => folded.includes(w))) continue;
+    const rest = words.filter((w) => !folded.includes(w) && !CHANGE_WORDS.has(w));
+    if (!rest.length) return field;
+  }
+  return null;
+}
+
+const EMPTY_VALUE: Record<FieldName, unknown> = { name: "", age: null, gender: "", village: "", district: "", phone: "", complaint: "", duration: "" };
+/** Clear one field and ask for it again; once answered, the kiosk reads everything back again. */
+const askAgain = (s: KioskState, field: FieldName): KioskState => ask(s, {
+  step: "followup", field, fields: { ...s.fields, [field]: EMPTY_VALUE[field] }, clerkToAsk: s.clerkToAsk.filter((f) => f !== field),
+  villageChoices: field === "village" ? undefined : s.villageChoices, prompt: { id: `ask_${field}` as PromptId },
+});
 
 /** "naam Kamla nahi, Komal" / "umar 65" / "गांव बरहज नहीं भटनी" → { field, value } */
 export function parseCorrection(text: string): { field: FieldName; patch: Partial<Fields> } | null {
@@ -212,7 +239,7 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
       if (yn === false) return ask(s, { step: "intro", prompt: { id: "intro" } });
       // they described something non-urgent instead: keep it as the complaint and continue
       const parsed = parseRegistration(text, ctx.villages);
-      if (parsed.fields.complaint) return next({ ...s, fields: { ...s.fields, complaint: parsed.fields.complaint, duration: parsed.fields.duration || s.fields.duration } }, ctx);
+      if (parsed.fields.complaint && hasSymptom(parsed.fields.complaint)) return next({ ...s, fields: { ...s.fields, complaint: parsed.fields.complaint, duration: parsed.fields.duration || s.fields.duration } }, ctx);
       return failAttempt(s);
     }
     case "intro": {
@@ -236,6 +263,8 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
     }
     case "readback": {
       const yn = touched ? text === "yes" : yesNo(text);
+      const again = touched ? null : fieldToChange(text);
+      if (again) return askAgain(s, again);
       const corr = touched ? null : parseCorrection(text);
       if (corr) return ask(s, { fields: { ...s.fields, ...corr.patch }, confidence: { ...s.confidence, [corr.field]: 0.85 }, prompt: { id: "isRight" } });
       if (yn === true) return afterReadback(s, ctx);
@@ -243,6 +272,8 @@ function onAnswer(s0: KioskState, text: string, ctx: MachineContext, touched: bo
       return failAttempt(s);
     }
     case "fix": {
+      const again = fieldToChange(text);
+      if (again) return askAgain(s, again);
       const corr = parseCorrection(text);
       if (corr) return ask(s, { step: "readback", fields: { ...s.fields, ...corr.patch }, confidence: { ...s.confidence, [corr.field]: 0.85 }, prompt: { id: "isRight" } });
       if (yesNo(text) === true) return afterReadback(s, ctx);

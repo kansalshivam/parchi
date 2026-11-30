@@ -163,3 +163,56 @@ test("consent time is recorded when the patient agrees", () => {
   const s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ")]);
   assert.equal(s.consentAt, 1000);
 });
+
+// ---- 30 Nov: Shivam's own live test on the deployed kiosk
+test("danger question: 'no, nothing urgent' (said in English, written in Hindi script) is a no, not a complaint", () => {
+  for (const said of ["नो आई डोंट हैव एनीथिंग अर्जेंट मेरा", "नहीं मेरा कुछ अर्जेंट नहीं है", "nahi mera kuch nahi", "no I don't have anything urgent"]) {
+    const s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard(said)]);
+    assert.equal(s.step, "intro", said);
+    assert.equal(s.fields.complaint, "", said);
+  }
+});
+
+test("a lone 'mera' is never kept as the complaint", () => {
+  const s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"), heard("मेरा")]);
+  assert.equal(s.fields.complaint, "");
+});
+
+test("age self-correction: the number after 'nahi' wins (follow-up and full sentence)", () => {
+  let s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"), heard("मेरा नाम शिवम है")]);
+  assert.equal(s.field, "age");
+  s = run([heard("मेरी उम्र 21, नहीं 22 है")], s);
+  assert.equal(s.fields.age, 22);
+  s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"), heard("मेरा नाम शिवम है उम्र 21 नहीं 22 साल गांव भटनी दो दिन से बुखार")]);
+  assert.equal(s.fields.age, 22);
+  s = run([{ type: "START", at: 0 }, heard("english"), heard("yes"), heard("no"), heard("my name is Shivam")]);
+  s = run([heard("21 no sorry 22")], s);
+  assert.equal(s.fields.age, 22);
+});
+
+test("read-back: 'nahi, bimari badalni hai' asks the problem again, then reads back", () => {
+  let s = run([{ type: "START", at: 0 }, heard("हिंदी"), heard("हाँ"), heard("नहीं"),
+    heard("मेरा नाम कमला देवी है उम्र 62 साल गांव सलेमपुर तीन दिन से पेट में दर्द")]);
+  assert.equal(s.step, "readback");
+  s = run([heard("नहीं, मुझे बीमारी बदलनी है")], s);
+  assert.equal(s.step, "followup");
+  assert.equal(s.field, "complaint");
+  assert.equal(s.fields.complaint, "");
+  s = run([heard("सिर में दर्द")], s);
+  assert.equal(s.step, "readback");
+  assert.match(s.fields.complaint, /सिर/);
+  assert.equal(s.fields.name, "कमला देवी");
+  // the same through the "what should change?" step, and in English
+  s = run([heard("नहीं")], s);
+  assert.equal(s.step, "fix");
+  s = run([heard("उम्र")], s);
+  assert.equal(s.field, "age");
+  s = run([heard("63")], s);
+  assert.equal(s.fields.age, 63);
+  assert.equal(s.step, "readback");
+  s = run([heard("no I want to change the problem")], s);
+  assert.equal(s.field, "complaint");
+  // a correction with a value still works as before
+  s = run([heard("पेट दर्द"), heard("नाम कमला नहीं, कोमल")], s);
+  assert.equal(s.fields.name, "कोमल");
+});

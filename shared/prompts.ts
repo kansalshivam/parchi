@@ -57,8 +57,8 @@ export function clauses(text: string, maxWords = 15): string[] {
   return out;
 }
 
-const YES = ["haan", "ha", "han", "ji", "ji haan", "sahi", "theek", "thik", "yes", "correct", "right", "ok", "okay", "हाँ", "हां", "जी", "जी हाँ", "सही", "ठीक", "बिल्कुल"];
-const NO = ["nahi", "nahin", "na", "galat", "no", "wrong", "नहीं", "ना", "गलत", "ग़लत"];
+const YES = ["haan", "ha", "han", "ji", "ji haan", "sahi", "theek", "thik", "yes", "correct", "right", "ok", "okay", "हाँ", "हां", "जी", "जी हाँ", "सही", "ठीक", "बिल्कुल", "यस", "ओके"];
+const NO = ["nahi", "nahin", "na", "galat", "no", "wrong", "नहीं", "नही", "ना", "गलत", "ग़लत", "नो", "nope", "नॉट", "not"];
 
 /** "haan" / "nahi" detection for yes-no turns. Returns null when unclear. */
 export function yesNo(text: string): boolean | null {
